@@ -1,8 +1,8 @@
 # Written for this repository (custom: [release] in .github/personal-rules.yml).
 name: Release
 
-# Pushing a tag vX.Y.Z (or vX.Y.Z-rc.N, a prerelease) checks it, pushes the matching go/vX.Y.Z
-# tag for the Go module in go/, and publishes the GitHub release with the CHANGELOG.md section as
+# Pushing a tag vX.Y.Z (or vX.Y.Z-rc.N, a prerelease) checks it, pushes go/<module>/vX.Y.Z for
+# every Go module in go/, and publishes the GitHub release with the CHANGELOG.md section as
 # its notes. There are no files to build: apps take the source by tag. /personal-rules:release
 # makes the tag. To redo a failed run, re-run its failed jobs.
 run-name: Release ${{ github.ref_name }}
@@ -26,8 +26,9 @@ jobs:
         rust/Cargo.toml
         cpp/CMakeLists.txt
 
-  # Go finds a module in a sub-folder only by a tag with the folder's prefix.
-  go-tag:
+  # Each Go module lives in go/<module>/ with its own go.mod; Go finds a module in a sub-folder
+  # only by a tag with the folder's prefix, so every module gets go/<module>/vX.Y.Z.
+  go-tags:
     needs: check
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -39,30 +40,45 @@ jobs:
           ref: ${{ needs.check.outputs.tag }}
           fetch-depth: 0
 
-      - name: Push go/${{ needs.check.outputs.tag }}
+      - name: Push go/<module>/${{ needs.check.outputs.tag }}
         shell: bash
         env:
           TAG: ${{ needs.check.outputs.tag }}
+          MODULE_PREFIX: github.com/${{ github.repository }}
         run: |
           set -euo pipefail
-          go_tag="go/$TAG"
+          [ -d go ] || { echo "No go/ folder: nothing to tag"; exit 0; }
           commit=$(git rev-parse HEAD)
-          if git rev-parse -q --verify "refs/tags/$go_tag" > /dev/null; then
-            existing=$(git rev-list -n 1 "$go_tag")
-            if [ "$existing" = "$commit" ]; then
-              echo "$go_tag already points at $commit"
-              exit 0
-            fi
-            echo "::error::$go_tag exists on $existing, not on $commit ($TAG)"
-            exit 1
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$go_tag" -m "$go_tag" "$commit"
-          git push origin "refs/tags/$go_tag"
+          status=0
+          found=0
+          while IFS= read -r mod; do
+            dir=${mod%/go.mod}
+            found=1
+            path=$(awk '$1 == "module" { print $2; exit }' "$mod")
+            if [ "$path" != "$MODULE_PREFIX/$dir" ]; then
+              echo "::error file=$mod::module is '$path', expected '$MODULE_PREFIX/$dir'"
+              status=1; continue
+            fi
+            go_tag="$dir/$TAG"
+            if git rev-parse -q --verify "refs/tags/$go_tag" > /dev/null; then
+              existing=$(git rev-list -n 1 "$go_tag")
+              if [ "$existing" = "$commit" ]; then
+                echo "$go_tag already points at $commit"; continue
+              fi
+              echo "::error::$go_tag exists on $existing, not on $commit ($TAG)"
+              status=1; continue
+            fi
+            git tag -a "$go_tag" -m "$go_tag" "$commit"
+            git push origin "refs/tags/$go_tag"
+            echo "Pushed $go_tag"
+          done < <(find go -mindepth 2 -name go.mod -not -path '*/testdata/*' | LC_ALL=C sort)
+          [ "$found" = 1 ] || echo "No Go modules: nothing to tag"
+          exit $status
 
   publish:
-    needs: [check, go-tag]
+    needs: [check, go-tags]
     permissions:
       contents: write
     uses: RangelReale/personal-ai-rules/.github/workflows/release-publish.yml@v0.6.0
