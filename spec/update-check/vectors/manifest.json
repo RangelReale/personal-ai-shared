@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "name": "full manifest",
+      "raw": "{\"schema\":1,\"version\":\"1.4.0\",\"tag\":\"v1.4.0\",\"published\":\"2026-11-27T12:00:00Z\",\"prerelease\":false,\"notes\":\"### Added\\n- Pinned folders.\",\"url\":\"https://github.com/owner/app/releases/tag/v1.4.0\",\"assets\":{\"windows-x86_64\":{\"name\":\"app-1.4.0-win64.exe\",\"url\":\"https://github.com/owner/app/releases/download/v1.4.0/app-1.4.0-win64.exe\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"size\":123},\"macos\":{\"name\":\"app-1.4.0-macos.dmg\",\"url\":\"https://github.com/owner/app/releases/download/v1.4.0/app-1.4.0-macos.dmg\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"size\":456}}}",
+      "valid": true,
+      "version": "1.4.0",
+      "url": "https://github.com/owner/app/releases/tag/v1.4.0",
+      "notes": "### Added\n- Pinned folders.",
+      "asset_keys": ["macos", "windows-x86_64"]
+    },
+    {
+      "name": "minimal manifest",
+      "raw": "{\"schema\":1,\"version\":\"2.0.0\",\"url\":\"https://example.com/r\"}",
+      "valid": true,
+      "version": "2.0.0",
+      "url": "https://example.com/r",
+      "notes": "",
+      "asset_keys": []
+    },
+    {
+      "name": "unknown fields ignored",
+      "raw": "{\"schema\":1,\"version\":\"1.0.0\",\"url\":\"https://example.com/r\",\"signature\":\"abc\",\"assets\":{\"linux\":{\"url\":\"https://example.com/a\",\"extra\":true}}}",
+      "valid": true,
+      "version": "1.0.0",
+      "url": "https://example.com/r",
+      "notes": "",
+      "asset_keys": ["linux"]
+    },
+    {
+      "name": "asset with a non-http url dropped",
+      "raw": "{\"schema\":1,\"version\":\"1.0.0\",\"url\":\"https://example.com/r\",\"assets\":{\"windows\":{\"url\":\"file:///c/evil.exe\"},\"linux\":{\"url\":\"https://example.com/a\"},\"macos\":{\"name\":\"no url\"},\"android\":\"not an object\"}}",
+      "valid": true,
+      "version": "1.0.0",
+      "url": "https://example.com/r",
+      "notes": "",
+      "asset_keys": ["linux"]
+    },
+    { "name": "not json", "raw": "<html>Not Found</html>", "valid": false },
+    { "name": "empty", "raw": "", "valid": false },
+    { "name": "array", "raw": "[1,2,3]", "valid": false },
+    { "name": "schema 2 refused", "raw": "{\"schema\":2,\"version\":\"9.0.0\",\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "schema as string refused", "raw": "{\"schema\":\"1\",\"version\":\"1.0.0\",\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "schema missing", "raw": "{\"version\":\"1.0.0\",\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "version missing", "raw": "{\"schema\":1,\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "version invalid", "raw": "{\"schema\":1,\"version\":\"latest\",\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "version not a string", "raw": "{\"schema\":1,\"version\":1,\"url\":\"https://example.com/r\"}", "valid": false },
+    { "name": "url missing", "raw": "{\"schema\":1,\"version\":\"1.0.0\"}", "valid": false },
+    { "name": "url relative", "raw": "{\"schema\":1,\"version\":\"1.0.0\",\"url\":\"/releases/tag/v1.0.0\"}", "valid": false },
+    { "name": "url javascript", "raw": "{\"schema\":1,\"version\":\"1.0.0\",\"url\":\"javascript:alert(1)\"}", "valid": false }
+  ]
+}

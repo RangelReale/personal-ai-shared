@@ -1,0 +1,1 @@
+- update-check: C++/Qt client `shared::update_check` (Qt 6.10+, Core and Network) that reads a release's `update.json`, compares versions as semver, picks the download for the running platform, and honours a 24-hour throttle, a skipped version and an off switch; with the cross-language contract and test vectors in `spec/update-check/`.
