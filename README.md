@@ -8,7 +8,7 @@ app that uses one module builds and downloads nothing for the others.
 
 | Module | What it does | Languages |
 |---|---|---|
-| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)) |
+| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)) |
 
 ## Layout
 
@@ -37,7 +37,7 @@ dependencies.
 
 ```toml
 [dependencies]
-update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag = "v0.1.0" }
+update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag = "v0.2.0" }
 ```
 
 **Go**: each module is a Go module of its own, tagged `go/<module>/vX.Y.Z`; `go get` takes the

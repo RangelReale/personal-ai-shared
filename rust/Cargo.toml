@@ -1,9 +1,9 @@
 # One crate per module, in rust/<module>/ (package name: the module's name, e.g. update-check).
 # Apps depend on one crate by git and tag:
-#   update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag = "v0.1.0" }
+#   update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag = "v0.2.0" }
 [workspace]
 resolver = "3"
-members = []
+members = ["update-check"]
 
 [workspace.package]
 # The repository's one version; release.yml fails unless the tag is v<this>.
@@ -13,6 +13,12 @@ rust-version = "1.98.1"
 license = "MIT"
 repository = "https://github.com/RangelReale/personal-ai-shared"
 publish = false
+
+# Versions only: a crate names the ones it uses, with its own features.
+[workspace.dependencies]
+log = "0.4"
+serde_json = "1"
+ureq = { version = "3", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

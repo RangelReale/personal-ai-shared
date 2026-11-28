@@ -1,0 +1,23 @@
+[package]
+name = "update-check"
+description = "Tells an app when a newer release is out, from the update.json its releases attach"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+default = ["http"]
+# check(): fetches the manifest with ureq (blocking; run it on a thread of its own). Without it
+# the crate only reads and evaluates a manifest the app fetched itself.
+http = ["dep:ureq"]
+
+[dependencies]
+log = { workspace = true }
+serde_json = { workspace = true }
+ureq = { workspace = true, optional = true, features = ["rustls"] }
+
+[lints]
+workspace = true

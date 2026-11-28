@@ -1,0 +1,2 @@
+- update-check: a Rust crate, `rust/update-check`, with `check()` over ureq (feature `http`).
+- update-check: the spec names the `android` and `ios` platforms.

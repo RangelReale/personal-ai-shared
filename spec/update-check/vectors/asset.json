@@ -44,6 +44,16 @@
       "name": "android key never matches a desktop",
       "assets": { "android": { "url": "https://e.com/apk" } },
       "os": "linux", "arch": "aarch64", "expected": null
+    },
+    {
+      "name": "android key on android",
+      "assets": { "android": { "url": "https://e.com/apk" }, "linux-aarch64": { "url": "https://e.com/la" } },
+      "os": "android", "arch": "aarch64", "expected": "android"
+    },
+    {
+      "name": "ios key on ios",
+      "assets": { "ios": { "url": "https://e.com/ipa" }, "macos": { "url": "https://e.com/m" } },
+      "os": "ios", "arch": "aarch64", "expected": "ios"
     }
   ]
 }
