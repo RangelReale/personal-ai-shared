@@ -1,0 +1,7 @@
+# JitPack builds the Android library modules in android/ for a tag and serves each one as
+# com.github.RangelReale.personal-ai-shared:<module>:<tag>. Each module applies maven-publish
+# (see README.md, "Android").
+jdk:
+  - openjdk21
+install:
+  - cd android && ./gradlew publishToMavenLocal
