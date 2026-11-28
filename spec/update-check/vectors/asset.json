@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "exact os-arch",
+      "assets": { "windows-x86_64": { "url": "https://e.com/w64" }, "windows": { "url": "https://e.com/w" } },
+      "os": "windows", "arch": "x86_64", "expected": "windows-x86_64"
+    },
+    {
+      "name": "os only when arch is missing",
+      "assets": { "windows-aarch64": { "url": "https://e.com/wa" }, "windows": { "url": "https://e.com/w" } },
+      "os": "windows", "arch": "x86_64", "expected": "windows"
+    },
+    {
+      "name": "macos key for any mac",
+      "assets": { "windows-x86_64": { "url": "https://e.com/w" }, "macos": { "url": "https://e.com/m" } },
+      "os": "macos", "arch": "aarch64", "expected": "macos"
+    },
+    {
+      "name": "macos universal before plain macos",
+      "assets": { "macos-universal": { "url": "https://e.com/mu" }, "macos": { "url": "https://e.com/m" } },
+      "os": "macos", "arch": "x86_64", "expected": "macos-universal"
+    },
+    {
+      "name": "macos exact arch before universal",
+      "assets": { "macos-universal": { "url": "https://e.com/mu" }, "macos-aarch64": { "url": "https://e.com/ma" } },
+      "os": "macos", "arch": "aarch64", "expected": "macos-aarch64"
+    },
+    {
+      "name": "universal only counts on macos",
+      "assets": { "linux-universal": { "url": "https://e.com/lu" } },
+      "os": "linux", "arch": "x86_64", "expected": null
+    },
+    {
+      "name": "other arch is not used",
+      "assets": { "linux-aarch64": { "url": "https://e.com/la" } },
+      "os": "linux", "arch": "x86_64", "expected": null
+    },
+    {
+      "name": "no assets",
+      "assets": {},
+      "os": "windows", "arch": "x86_64", "expected": null
+    },
+    {
+      "name": "android key never matches a desktop",
+      "assets": { "android": { "url": "https://e.com/apk" } },
+      "os": "linux", "arch": "aarch64", "expected": null
+    }
+  ]
+}

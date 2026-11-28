@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "never checked",
+      "state": { "enabled": true, "last_check": null, "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": true
+    },
+    {
+      "name": "checked an hour ago",
+      "state": { "enabled": true, "last_check": "2026-11-28T11:00:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": false
+    },
+    {
+      "name": "just under 24 hours",
+      "state": { "enabled": true, "last_check": "2026-11-27T12:00:01Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": false
+    },
+    {
+      "name": "exactly 24 hours",
+      "state": { "enabled": true, "last_check": "2026-11-27T12:00:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": true
+    },
+    {
+      "name": "days ago",
+      "state": { "enabled": true, "last_check": "2026-11-20T08:00:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": true
+    },
+    {
+      "name": "clock moved back",
+      "state": { "enabled": true, "last_check": "2027-01-01T00:00:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": true
+    },
+    {
+      "name": "disabled",
+      "state": { "enabled": false, "last_check": null, "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "auto", "expected": false
+    },
+    {
+      "name": "manual bypasses the throttle",
+      "state": { "enabled": true, "last_check": "2026-11-28T11:59:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "manual", "expected": true
+    },
+    {
+      "name": "manual runs when disabled",
+      "state": { "enabled": false, "last_check": "2026-11-28T11:59:00Z", "skipped_version": null },
+      "now": "2026-11-28T12:00:00Z", "trigger": "manual", "expected": true
+    }
+  ]
+}
