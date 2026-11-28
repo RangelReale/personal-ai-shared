@@ -71,9 +71,8 @@ function(pas_add name)
     add_subdirectory("${name}")
 endfunction()
 
-# Modules, one line each:
-# pas_module(update-check)
-# pas_module(other-module DEPENDS update-check)
+# Modules, one line each (pas_module(<module> DEPENDS <other>) when one uses another):
+pas_module(update-check)
 
 get_property(pas_modules GLOBAL PROPERTY PAS_MODULES)
 foreach(module IN LISTS pas_modules)
