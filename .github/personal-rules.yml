@@ -1,0 +1,16 @@
+# personal-rules: what this repository opted into. /personal-rules:check audits against it, and
+# the always-on rules read `stage` to decide how work reaches master.
+version: 0.6.0              # personal-rules version last applied
+stage: early                # early: merge locally, no CI | established: PR-only master, CI result required
+# A library repository with one folder per language (rust/, go/, cpp/, android/); no single main
+# language holds the version: the tag does, and release.yml checks rust/Cargo.toml and
+# cpp/CMakeLists.txt against it. See README.md.
+language: none              # the main language, which holds the version: android | rust | go | cpp | none
+features: [release, changelog, license]   # any of: ci, release, changelog, dependabot, license, update-check
+release-environment: ''     # nothing is signed; the release needs no secrets
+# Features whose workflow the repository writes itself (ci, release): check audits what the rules
+# rely on, and never replaces the file with the template.
+# release: also pushes the go/vX.Y.Z tag for the Go module in go/.
+# ci (when added): one job per language folder, gated on that folder's paths.
+custom: [release]
+components: []
