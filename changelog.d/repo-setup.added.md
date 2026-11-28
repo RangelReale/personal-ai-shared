@@ -1,1 +1,0 @@
-- repo: Repository layout for shared modules in Rust, Go, C++ (Qt 6) and Android (Kotlin); no modules yet.
