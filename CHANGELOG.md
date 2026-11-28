@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.2.0] - 2026-11-28
+
+### Added
+
+- update-check: Rust crate `update-check` (`rust/update-check`), the same contract as the C++ module: `check()` fetches with ureq and rustls (feature `http`, on by default), and `parse_manifest`, `is_due` and `evaluate` work without it.
+- update-check: the spec names the `android` and `ios` platforms, whose downloads have the keys `android` and `ios`.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added
