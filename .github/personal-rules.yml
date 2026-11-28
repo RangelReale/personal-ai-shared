@@ -10,7 +10,7 @@ features: [release, changelog, license]   # any of: ci, release, changelog, depe
 release-environment: ''     # nothing is signed; the release needs no secrets
 # Features whose workflow the repository writes itself (ci, release): check audits what the rules
 # rely on, and never replaces the file with the template.
-# release: also pushes the go/vX.Y.Z tag for the Go module in go/.
+# release: also pushes go/<module>/vX.Y.Z for every Go module in go/.
 # ci (when added): one job per language folder, gated on that folder's paths.
 custom: [release]
 components: []

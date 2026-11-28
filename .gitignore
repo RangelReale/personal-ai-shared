@@ -7,6 +7,8 @@ local/
 # Build outputs of each language folder.
 /rust/target/
 /rust/Cargo.lock
+/go/go.work
+/go/go.work.sum
 /cpp/build/
 /cpp/.qt/
 /android/.gradle/

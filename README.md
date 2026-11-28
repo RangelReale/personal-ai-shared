@@ -1,57 +1,59 @@
 # personal-ai-shared
 
-Small pieces of code that several of my apps share, in each language the apps are written in:
-Rust, Go, C++ (Qt 6) and Android (Kotlin). One repository holds every module; an app depends only
-on the modules it uses.
+A library of small, unrelated modules that several of my apps share, in each language the apps
+are written in: Rust, Go, C++ (Qt 6) and Android (Kotlin). One repository holds every module; an
+app that uses one module builds and downloads nothing for the others.
 
-There are no modules yet. The first planned one is `update-check`, a notify-only client for the
-`update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules)
-releases attach.
+## Modules
+
+| Module | What it does | Languages |
+|---|---|---|
+| `update-check` (planned) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++ first |
 
 ## Layout
 
-Language comes first, so each folder is an ordinary project for its build tool:
+Language comes first, so each folder is an ordinary project for its build tool. The root of each
+folder is a neutral container that holds no module code; each module sits beside the others:
 
 | Folder | What it is | A module is |
 |---|---|---|
-| `spec/<module>/` | the cross-language contract and shared test vectors (JSON) | a folder ([spec/README.md](spec/README.md)) |
-| `rust/` | a Cargo workspace | a crate, `rust/<module>/`, package `<module>` (`update-check`) |
-| `go/` | one Go module, `github.com/RangelReale/personal-ai-shared/go` | a package, `go/<module>/` (`updatecheck`) |
-| `cpp/` | one CMake project (Qt 6, C++20) | a target, `cpp/<module>/`, `shared::<module>` (`shared::update_check`) |
+| `spec/` | cross-language contracts | `spec/<module>/`: the contract and JSON test vectors ([spec/README.md](spec/README.md)) |
+| `rust/` | a virtual Cargo workspace | a crate, `rust/<module>/`, package `<module>` (`update-check`) |
+| `go/` | a folder of Go modules, no `go.mod` of its own | a Go module, `go/<module>/go.mod`, path `github.com/RangelReale/personal-ai-shared/go/<module>` (`updatecheck`) ([go/README.md](go/README.md)) |
+| `cpp/` | a CMake project that only adds modules | a target, `cpp/<module>/`, `shared::<module>` (`shared::update_check`), behind the option `PAS_BUILD_<MODULE>` |
 | `android/` | a Gradle multi-module build (Kotlin) | a library module, `android/<module>/` (`:update-check`) |
 
-Swift (`Package.swift` at the root plus `swift/`, one SwiftPM product per module) comes later,
+Swift (`Package.swift` at the root plus `swift/`, one target and product per module) comes later,
 only when an iOS app needs a module. It is not created yet.
 
 Not every module needs every language: a module exists in the languages that apps use it from.
 
 ## Using a module
 
-Every language uses the same tag, `vX.Y.Z` (see [Versions](#versions)).
+Every language uses the same release tag, `vX.Y.Z` (see [Versions](#versions)).
 
-**Rust**: a git dependency on the crate, by name and tag. Cargo finds the crate in the workspace.
+**Rust**: a git dependency on the crate, by name and tag. Cargo builds only that crate and its
+dependencies.
 
 ```toml
 [dependencies]
 update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag = "v0.1.0" }
 ```
 
-**Go**: import only the packages you need. The Go module lives in `go/`, so its tags are
-`go/vX.Y.Z`; `go get` takes the plain version.
+**Go**: each module is a Go module of its own, tagged `go/<module>/vX.Y.Z`; `go get` takes the
+plain version.
 
 ```sh
-go get github.com/RangelReale/personal-ai-shared/go@v0.1.0
+go get github.com/RangelReale/personal-ai-shared/go/updatecheck@v0.1.0
 ```
 
-```go
-import "github.com/RangelReale/personal-ai-shared/go/updatecheck"
-```
-
-**C++ (CMake)**: fetch the `cpp/` folder and link one target. As a subproject it uses the app's Qt
-(6.8 or newer) and builds no tests.
+**C++ (CMake)**: fetch the `cpp/` folder, turn on the modules you link, and link them. Fetched
+like this every module is off by default, builds no tests, and uses the app's Qt (6.10 or newer,
+C++20). A module's dependencies on other modules turn on with it.
 
 ```cmake
 include(FetchContent)
+set(PAS_BUILD_UPDATE_CHECK ON)
 FetchContent_Declare(personal_ai_shared
     GIT_REPOSITORY https://github.com/RangelReale/personal-ai-shared.git
     GIT_TAG v0.1.0
@@ -81,18 +83,25 @@ Nothing is published to crates.io, Maven Central or GitHub Packages.
   `vX.Y.Z` is the version; `rust/Cargo.toml` (`[workspace.package] version`) and
   `cpp/CMakeLists.txt` (`project(VERSION)`) hold it too, and the release fails unless they match
   the tag. Go and Android take the version from the tag.
-- The release also pushes `go/vX.Y.Z` on the same commit, because the Go module is in a folder.
+- The release also pushes `go/<module>/vX.Y.Z` for every Go module, on the same commit.
 - `0.x` while the modules settle: a minor version may break a module's API.
-- `CHANGELOG.md` lines start with the module they are about (`update-check: ...`).
+- `CHANGELOG.md` describes the repository; each line starts with the module it is about
+  (`update-check: ...`), or `repo:`.
 - `/personal-rules:release` makes the release: it raises the version, merges the changelog
   fragments, and pushes the `vX.Y.Z` tag that starts `.github/workflows/release.yml`.
 
 ## What goes in
 
 - Only code that at least two projects use. Code with one user stays in that project.
-- Modules stand alone: no module depends on another, and each keeps its dependencies few.
+- **Isolation**: an app that uses one module imports, downloads (beyond the repository checkout)
+  and compiles nothing for the others. Each module declares only its own dependencies, with
+  minimal default features; nothing at a language folder's root is shared by every module.
+- Modules stand alone. Code that two modules really share (semver comparison, say) becomes a
+  small module of its own (`rust/semver`, `go/semver`, `shared::semver`, `:semver`) that they
+  depend on explicitly; never a catch-all `common` or `utils`. Until a second user exists, the
+  helper stays inside the module that uses it.
 - A module in more than one language has `spec/<module>/` with its contract and JSON test vectors,
-  and every language's tests run those vectors.
+  and every language's tests run those vectors. A module's tests read only its own spec folder.
 
 ## Building
 
