@@ -18,8 +18,9 @@ Every language implements the steps below and runs the vectors in `vectors/`.
   - `last_check` (UTC time or empty): the last time a manifest was fetched and read;
   - `skipped_version` (string or empty): a version the user chose to skip.
 - **trigger**: `auto` (at start-up or on a timer) or `manual` (the user asked).
-- **platform**: `os` (`windows`, `macos`, `linux`) and `arch` (`x86_64`, `aarch64`, `x86`,
-  `universal`), taken from the running system.
+- **platform**: `os` (`windows`, `macos`, `linux`, `android`, `ios`) and `arch` (`x86_64`,
+  `aarch64`, `x86`, `universal`), taken from the running system. A release's Android and iOS
+  downloads have the keys `android` and `ios`, which step 7 finds through `<os>`.
 
 ## Steps
 
