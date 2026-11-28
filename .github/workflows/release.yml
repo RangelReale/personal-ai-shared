@@ -1,0 +1,73 @@
+# Written for this repository (custom: [release] in .github/personal-rules.yml).
+name: Release
+
+# Pushing a tag vX.Y.Z (or vX.Y.Z-rc.N, a prerelease) checks it, pushes the matching go/vX.Y.Z
+# tag for the Go module in go/, and publishes the GitHub release with the CHANGELOG.md section as
+# its notes. There are no files to build: apps take the source by tag. /personal-rules:release
+# makes the tag. To redo a failed run, re-run its failed jobs.
+run-name: Release ${{ github.ref_name }}
+
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: RangelReale/personal-ai-rules/.github/workflows/release-check.yml@v0.6.0
+    with:
+      version-files: |
+        rust/Cargo.toml
+        cpp/CMakeLists.txt
+
+  # Go finds a module in a sub-folder only by a tag with the folder's prefix.
+  go-tag:
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Push go/${{ needs.check.outputs.tag }}
+        shell: bash
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          set -euo pipefail
+          go_tag="go/$TAG"
+          commit=$(git rev-parse HEAD)
+          if git rev-parse -q --verify "refs/tags/$go_tag" > /dev/null; then
+            existing=$(git rev-list -n 1 "$go_tag")
+            if [ "$existing" = "$commit" ]; then
+              echo "$go_tag already points at $commit"
+              exit 0
+            fi
+            echo "::error::$go_tag exists on $existing, not on $commit ($TAG)"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$go_tag" -m "$go_tag" "$commit"
+          git push origin "refs/tags/$go_tag"
+
+  publish:
+    needs: [check, go-tag]
+    permissions:
+      contents: write
+    uses: RangelReale/personal-ai-rules/.github/workflows/release-publish.yml@v0.6.0
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      version: ${{ needs.check.outputs.version }}
+      prerelease: ${{ needs.check.outputs.prerelease }}
+      assets: false
