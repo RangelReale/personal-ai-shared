@@ -1,0 +1,17 @@
+# personal-rules: worktrees and machine-local notes never get committed.
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md
+local/
+
+# Build outputs of each language folder.
+/rust/target/
+/rust/Cargo.lock
+/cpp/build/
+/cpp/.qt/
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+/android/**/build/
+.idea/
+*.iml
