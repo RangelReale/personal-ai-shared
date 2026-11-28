@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 # The repository's one version; release.yml fails unless the tag is v<this>.
-project(personal_ai_shared VERSION 0.0.0 LANGUAGES CXX)
+project(personal_ai_shared VERSION 0.1.0 LANGUAGES CXX)
 
 # A neutral container: one module per folder, cpp/<module>/, building the target
 # shared_<module> with the alias shared::<module> (hyphens become underscores). This file finds
