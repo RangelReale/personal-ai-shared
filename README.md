@@ -8,7 +8,7 @@ app that uses one module builds and downloads nothing for the others.
 
 | Module | What it does | Languages |
 |---|---|---|
-| `update-check` (planned) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++ first |
+| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)) |
 
 ## Layout
 
