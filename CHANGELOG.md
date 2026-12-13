@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.3.0] - 2026-12-13
+
+### Added
+
+- update-check: Dart package `update_check` (`dart/update-check`) for Flutter apps, the same contract as the Rust and C++ modules, with no dependencies beyond `dart:io`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
