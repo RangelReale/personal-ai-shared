@@ -1,0 +1,1 @@
+- update-check: Dart package `update_check` (`dart/update-check`) for Flutter apps, the same contract as the Rust and C++ modules, with no dependencies beyond `dart:io`.

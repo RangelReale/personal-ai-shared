@@ -15,5 +15,7 @@ local/
 /android/.kotlin/
 /android/local.properties
 /android/**/build/
+/dart/**/.dart_tool/
+/dart/**/pubspec.lock
 .idea/
 *.iml

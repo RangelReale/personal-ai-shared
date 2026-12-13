@@ -1,7 +1,7 @@
 # personal-ai-shared
 
 A library of unrelated shared modules, one folder per language (`rust/`, `go/`, `cpp/`,
-`android/`) and cross-language contracts in `spec/`. `README.md` is for people who use the
+`android/`, `dart/`) and cross-language contracts in `spec/`. `README.md` is for people who use the
 modules: layout, how each language consumes them, versions, and what goes in.
 
 The `personal-rules` plugin supplies the general rules (worktrees, commits, merging by stage,
@@ -19,6 +19,8 @@ Check every language a change touches. Load the `personal-rules` skill for that 
 - `cpp/`: `pwsh scripts/setup.ps1` or `sh scripts/setup.sh` once (Qt into `$QT_ROOT` or
   `cpp/.qt/`), then `cmake --preset <windows|macos|linux> && cmake --build --preset <p> -j 4 &&
   ctest --preset <p>`. Top-level builds every module and its tests.
+- `dart/<module>/` (each package on its own; the Flutter SDK's `dart` works): `dart pub get`,
+  `dart format --set-exit-if-changed lib test`, `dart analyze`, `dart test`.
 - `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug` (JDK 21). With no modules yet,
   `./gradlew help` checks the build.
 
@@ -28,7 +30,7 @@ Check every language a change touches. Load the `personal-rules` skill for that 
   another. Why: every app pulls this repository in, and one module must stay cheap.
   - Nothing at a language root serves all modules: `rust/Cargo.toml` is a virtual workspace
     (`[workspace.dependencies]` may pin versions; a crate inherits only what it uses), `go/` has
-    no `go.mod`, `cpp/CMakeLists.txt` finds no package, `android/` only lists modules.
+    no `go.mod`, `dart/` has no `pubspec.yaml`, `cpp/CMakeLists.txt` finds no package, `android/` only lists modules.
   - Each module declares exactly its own dependencies, with minimal default features
     (C++: `find_package` inside `cpp/<module>/`, for example Qt6 Core Network, not Widgets;
     Android: `implementation` unless a type is part of the module's API).
@@ -36,12 +38,13 @@ Check every language a change touches. Load the `personal-rules` skill for that 
     module needs them; never `common` or `utils`.
 - Name a module the same everywhere: crate `rust/update-check`, Go module `go/updatecheck`,
   CMake folder `cpp/update-check` with target `shared_update_check` / `shared::update_check` and
-  option `PAS_BUILD_UPDATE_CHECK`, Gradle module `:update-check`, spec `spec/update-check/`.
+  option `PAS_BUILD_UPDATE_CHECK`, Gradle module `:update-check`, Dart package `dart/update-check` named `update_check`, spec `spec/update-check/`.
 - A new module registers itself: `members` in `rust/Cargo.toml`; `pas_module(<module> [DEPENDS
   ...])` in `cpp/CMakeLists.txt` (its CMakeLists builds tests only when `PAS_TESTS` is on and uses
   `target_compile_features(... cxx_std_20)`); `include` in `android/settings.gradle.kts`, the
   module applying `com.android.library` and `maven-publish` with a `release` publication (JitPack
-  runs `publishToMavenLocal`); Go needs nothing (the release finds every `go/*/go.mod`).
+  runs `publishToMavenLocal`); Go needs nothing (the release finds every `go/*/go.mod`); Dart needs nothing
+  (`publish_to: none`, no `version` in its `pubspec.yaml`: apps pin the tag).
 - Tests read shared vectors from `spec/<module>/` by a path from the repository root, only their
   own module's folder; never copy them into a language folder.
 - One version: a release changes `rust/Cargo.toml` `[workspace.package] version` and
