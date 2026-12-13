@@ -1,0 +1,13 @@
+name: update_check
+description: >-
+  Notify-only client for the update.json manifest that personal-ai-rules releases attach
+  (spec/update-check).
+publish_to: none
+# The repository's tag is the version; nothing is published to pub.dev.
+
+environment:
+  sdk: ^3.6.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0
