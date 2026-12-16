@@ -1,5 +1,6 @@
 #include "core/Catalog.h"
 #include "platform/SingleInstance.h"
+#include "ui/Desktop.h"
 #include "ui/Icons.h"
 #include "ui/Installer.h"
 #include "ui/LoginItem.h"
@@ -21,11 +22,20 @@ int main(int argc, char *argv[])
     if (!instance.start())
         return 0;
 
+    // Dialogs open on their window's virtual desktop and monitor (Windows) and stay attached to
+    // it (macOS).
+    Desktop::install();
+
     QNetworkAccessManager network;
     Catalog catalog(&network);
     Installer installer(&catalog, &network);
     MainWindow window(&catalog, &installer);
     QObject::connect(&instance, &SingleInstance::showRequested, &window, &MainWindow::showAndFocus);
+    // Clicking the Dock icon while the window is hidden brings it back.
+    Desktop::whenReopened([&window] {
+        if (!window.isVisible())
+            window.showAndFocus();
+    });
 
     catalog.refresh();
 

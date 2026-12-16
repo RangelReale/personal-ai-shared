@@ -4,6 +4,8 @@
 #include "core/Catalog.h"
 #include "core/SecretStore.h"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -82,6 +84,8 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     // Behaviour
     auto *behaviour = new QGroupBox(tr("Behaviour"), this);
     auto *form = new QFormLayout(behaviour);
+    // macOS keeps fields at their size hint by default, which leaves them narrow.
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_minutes = new QSpinBox(behaviour);
     m_minutes->setRange(5, 24 * 60);
     m_minutes->setSuffix(tr(" minutes"));
@@ -100,7 +104,10 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
     layout->addWidget(buttons);
-    resize(560, sizeHint().height());
+    // The wrapped help text makes the height depend on the width, which sizeHint() does not
+    // cover; with Qt 6.10's larger macOS controls a fixed height cut off the buttons.
+    constexpr int width = 560;
+    resize(width, std::max(sizeHint().height(), layout->totalHeightForWidth(width)));
 }
 
 void SettingsDialog::addOwnerRow(const QString &owner)

@@ -17,4 +17,9 @@ QImage render(int size, bool mono = false);
 // A coloured tile with the name's first letter, for an app in the list.
 QIcon letterIcon(const QString &name);
 
+// Line drawings for buttons, in the palette's text colour so that they follow dark mode and the
+// disabled state (favdir's macOS toolbar icons).
+enum class Tool { Refresh, Settings, More };
+QIcon toolIcon(Tool tool);
+
 } // namespace Icons

@@ -17,7 +17,12 @@ class AppRow : public QFrame
     Q_OBJECT
 
 public:
+    // Where the row sits among the visible rows of its section. On macOS the rows of a section
+    // paint one rounded card together, each its own piece of it.
+    enum class GroupPosition { Only, First, Middle, Last };
+
     explicit AppRow(QWidget *parent = nullptr);
+    void setGroupPosition(GroupPosition position);
 
     void setEntry(const AppEntry &entry, const QString &iconPath);
     const AppEntry &entry() const { return m_entry; }
@@ -38,6 +43,7 @@ signals:
 
 protected:
     void contextMenuEvent(QContextMenuEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     void showMenu(const QPoint &globalPos);
@@ -45,6 +51,8 @@ private:
 
     AppEntry m_entry;
     bool m_busy = false;
+    bool m_grouped = false;  // macOS: part of its section's card, not a box of its own
+    GroupPosition m_position = GroupPosition::Only;
     QLabel *m_icon;
     QLabel *m_name;
     QLabel *m_source;

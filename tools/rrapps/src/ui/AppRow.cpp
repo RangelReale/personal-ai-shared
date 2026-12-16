@@ -1,5 +1,6 @@
 #include "AppRow.h"
 
+#include "Desktop.h"
 #include "Icons.h"
 
 #include <QApplication>
@@ -23,6 +24,9 @@ namespace {
 
 constexpr int IconSize = 36;
 constexpr int VersionWidth = 170;
+constexpr int LeftMargin = 8;
+constexpr int Spacing = 10;
+constexpr qreal CardRadius = 8;
 
 // Colours of the status line, readable on light and dark backgrounds.
 const QColor UpToDate(0x2E, 0xA0, 0x5E);
@@ -64,8 +68,10 @@ QString ago(const QDateTime &when)
 AppRow::AppRow(QWidget *parent)
     : QFrame(parent)
 {
-    setFrameShape(QFrame::StyledPanel);
     setObjectName(QStringLiteral("appRow"));
+    m_grouped = Desktop::macLook();
+    // macOS draws its grouped-list card in paintEvent; elsewhere each row is a panel.
+    setFrameShape(m_grouped ? QFrame::NoFrame : QFrame::StyledPanel);
 
     m_icon = new QLabel(this);
     m_icon->setFixedSize(IconSize, IconSize);
@@ -121,13 +127,17 @@ AppRow::AppRow(QWidget *parent)
     m_progress->hide();
 
     m_more = new QToolButton(this);
-    m_more->setText(QStringLiteral("…"));
+    m_more->setIcon(Icons::toolIcon(Icons::Tool::More));
+    m_more->setIconSize(QSize(16, 16));
     m_more->setToolTip(tr("More"));
     m_more->setAutoRaise(true);
+    // macOS draws a square bezel round a tool button outside a toolbar.
+    if (m_grouped)
+        m_more->setStyleSheet(QStringLiteral("QToolButton { border: none; }"));
 
     auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(8, 6, 6, 6);
-    layout->setSpacing(10);
+    layout->setContentsMargins(LeftMargin, m_grouped ? 8 : 6, 6, m_grouped ? 8 : 6);
+    layout->setSpacing(Spacing);
     layout->addWidget(m_icon);
     layout->addLayout(text, 1);
     layout->addLayout(versions);
@@ -297,6 +307,46 @@ void AppRow::updateButton()
         // Listed only: the release page and the download links are in the menu.
         m_action->setVisible(false);
         break;
+    }
+}
+
+void AppRow::setGroupPosition(GroupPosition position)
+{
+    if (m_position == position)
+        return;
+    m_position = position;
+    update();
+}
+
+void AppRow::paintEvent(QPaintEvent *event)
+{
+    if (!m_grouped) {
+        QFrame::paintEvent(event);
+        return;
+    }
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const QPalette::ColorGroup group = isActiveWindow() ? QPalette::Active : QPalette::Inactive;
+    // A slight tint of the text colour, like macOS's grouped lists: darker than the window in
+    // light mode and lighter in dark mode (favdir's section cards).
+    QColor fill = palette().color(group, QPalette::Text);
+    QColor border = fill;
+    fill.setAlphaF(0.04);
+    border.setAlphaF(0.12);
+    // One rounded card across the section: each row draws the card reaching past its own edges
+    // where a neighbour continues it, and the widget's clip cuts it there.
+    const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    const bool top = m_position == GroupPosition::Only || m_position == GroupPosition::First;
+    const bool bottom = m_position == GroupPosition::Only || m_position == GroupPosition::Last;
+    const qreal reach = 2 * CardRadius;
+    const QRectF card = r.adjusted(0, top ? 0 : -reach, 0, bottom ? 0 : reach);
+    painter.setPen(QPen(border, 1));
+    painter.setBrush(fill);
+    painter.drawRoundedRect(card, CardRadius, CardRadius);
+    if (!bottom) {
+        // The line between rows starts under the text, as in macOS's lists.
+        const qreal x = LeftMargin + IconSize + Spacing;
+        painter.drawLine(QPointF(x, r.bottom()), QPointF(r.right(), r.bottom()));
     }
 }
 
