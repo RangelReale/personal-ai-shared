@@ -23,10 +23,10 @@ QList<InstalledApp> scan()
                 continue;
             // CMake's bundles name themselves after the target; the folder name is what Finder
             // shows. List both, so either matches.
-            apps.append({bundle.completeBaseName(), version});
+            apps.append(InstalledApp{bundle.completeBaseName(), version});
             const QString bundleName = plist.value(QStringLiteral("CFBundleName")).toString();
             if (!bundleName.isEmpty() && bundleName != bundle.completeBaseName())
-                apps.append({bundleName, version});
+                apps.append(InstalledApp{bundleName, version});
         }
     }
     return apps;
