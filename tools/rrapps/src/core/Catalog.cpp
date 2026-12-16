@@ -5,6 +5,8 @@
 #include "IconCache.h"
 
 #include <QCoreApplication>
+#include <QFutureWatcher>
+#include <QtConcurrent>
 
 #include <algorithm>
 
@@ -19,17 +21,25 @@ Catalog::Catalog(QNetworkAccessManager *network, Scanner scanner, QObject *paren
                                 ? QString()
                                 : qEnvironmentVariable("RRAPPS_CACHE_DIR") + QStringLiteral("/icons"),
                             this))
-    , m_scanner(std::move(scanner))
+    // Not moved: m_background reads `scanner` after.
+    , m_scanner(scanner ? scanner : Scanner(&InstalledApps::scan))
+    , m_background(!scanner)
 {
+    connect(m_discovery, &Discovery::progressChanged, this, &Catalog::progressChanged);
     connect(m_discovery, &Discovery::finished, this,
             [this](const AppList &apps, const QStringList &errors) {
-                AppList found = apps;
-                applyInstalled(found, m_scanner());
-                m_apps = found;
-                m_errors = errors;
-                m_lastRefresh = QDateTime::currentDateTime();
-                emit changed();
-                m_icons->update(m_apps, m_tokens);
+                m_applying = true;
+                emit progressChanged();
+                scanInstalled([this, apps, errors](const QList<InstalledApp> &installed) {
+                    AppList found = apps;
+                    applyInstalled(found, installed);
+                    m_apps = found;
+                    m_errors = errors;
+                    m_lastRefresh = QDateTime::currentDateTime();
+                    m_applying = false;
+                    emit changed();
+                    m_icons->update(m_apps, m_tokens);
+                });
             });
     connect(m_icons, &IconCache::iconChanged, this, &Catalog::iconChanged);
 }
@@ -50,7 +60,28 @@ const AppEntry *Catalog::find(const QString &id) const
 
 bool Catalog::isRefreshing() const
 {
-    return m_discovery->isRunning();
+    return m_discovery->isRunning() || m_applying;
+}
+
+const Discovery::Progress &Catalog::progress() const
+{
+    return m_discovery->progress();
+}
+
+void Catalog::scanInstalled(std::function<void(const QList<InstalledApp> &)> then)
+{
+    if (!m_background) {
+        then(m_scanner());
+        return;
+    }
+    // The watcher is this object's child: if it goes first, the result is dropped. The scan
+    // itself touches nothing of the catalog.
+    auto *watcher = new QFutureWatcher<QList<InstalledApp>>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, then = std::move(then)] {
+        watcher->deleteLater();
+        then(watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run(m_scanner));
 }
 
 int Catalog::updateCount() const
@@ -62,7 +93,7 @@ int Catalog::updateCount() const
 
 void Catalog::refresh()
 {
-    if (m_discovery->isRunning())
+    if (isRefreshing())
         return;
     Discovery::Options options;
     options.owners = m_settings.owners;
@@ -75,15 +106,22 @@ void Catalog::refresh()
 
 void Catalog::rescanInstalled()
 {
-    AppList apps = m_apps;
-    applyInstalled(apps, m_scanner());
-    bool moved = false;
-    for (qsizetype i = 0; i < apps.size(); ++i)
-        moved = moved || apps[i].installedVersion != m_apps[i].installedVersion;
-    if (!moved)
+    // A refresh scans anyway, and one scan at a time is enough.
+    if (m_rescanning || m_applying)
         return;
-    m_apps = apps;
-    emit changed();
+    m_rescanning = true;
+    scanInstalled([this](const QList<InstalledApp> &installed) {
+        m_rescanning = false;
+        AppList apps = m_apps;
+        applyInstalled(apps, installed);
+        bool moved = false;
+        for (qsizetype i = 0; i < apps.size(); ++i)
+            moved = moved || apps[i].installedVersion != m_apps[i].installedVersion;
+        if (!moved)
+            return;
+        m_apps = apps;
+        emit changed();
+    });
 }
 
 void Catalog::setInstalledName(const QString &id, const QString &name)
@@ -93,10 +131,12 @@ void Catalog::setInstalledName(const QString &id, const QString &name)
     else
         m_settings.installedNames.insert(id, name.trimmed());
     saveSettings();
-    AppList apps = m_apps;
-    applyInstalled(apps, m_scanner());
-    m_apps = apps;
-    emit changed();
+    scanInstalled([this](const QList<InstalledApp> &installed) {
+        AppList apps = m_apps;
+        applyInstalled(apps, installed);
+        m_apps = apps;
+        emit changed();
+    });
 }
 
 AppList Catalog::takeNewUpdates()
@@ -118,10 +158,12 @@ AppList Catalog::takeNewUpdates()
 
 void Catalog::setApps(const AppList &apps)
 {
-    m_apps = apps;
-    applyInstalled(m_apps, m_scanner());
-    m_lastRefresh = QDateTime::currentDateTime();
-    emit changed();
+    scanInstalled([this, apps](const QList<InstalledApp> &installed) {
+        m_apps = apps;
+        applyInstalled(m_apps, installed);
+        m_lastRefresh = QDateTime::currentDateTime();
+        emit changed();
+    });
 }
 
 void Catalog::applyInstalled(AppList &apps, const QList<InstalledApp> &installed) const

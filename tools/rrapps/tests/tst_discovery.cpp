@@ -55,7 +55,8 @@ QJsonObject page(const QJsonArray &repos, bool next = false)
     return QJsonObject{
         {"repositoryOwner",
          QJsonObject{{"repositories",
-                      QJsonObject{{"pageInfo", QJsonObject{{"hasNextPage", next},
+                      QJsonObject{{"totalCount", 386},
+                                  {"pageInfo", QJsonObject{{"hasNextPage", next},
                                                            {"endCursor", next ? "C1" : ""}}},
                                   {"nodes", repos}}}}}};
 }
@@ -100,6 +101,9 @@ private slots:
         QVERIFY(p.error.isEmpty());
         QVERIFY(p.hasNextPage);
         QCOMPARE(p.endCursor, QStringLiteral("C1"));
+        // For the progress: the owner's total, and every repository on the page (archived too).
+        QCOMPARE(p.totalCount, 386);
+        QCOMPARE(p.read, 6);
 
         QStringList found;
         for (const auto &c : p.candidates)

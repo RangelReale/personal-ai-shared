@@ -12,9 +12,13 @@ and which is the latest, and installs or upgrades one with a click. It runs on W
   `update.json`, the manifest that personal-ai-rules' release workflow attaches
   (`update-manifest: true`). Each release stream counts on its own: `vX.Y.Z` tags, and every
   `<prefix>/vX.Y.Z` (so the tools of personal-ai-shared, rrapps included, show up too).
+  Reading a few hundred repositories takes a while: until the list is in, the window shows how
+  far it is (*Read 150 of 348 repositories · 3 of 8 release files*), and a later refresh shows a
+  small bar beside the status line. With no token or nothing found, it says so instead.
 - **Installed versions**, best effort: on Windows from Apps > Installed apps (the Uninstall
   registry keys), on macOS from `/Applications` and `~/Applications`. It matches the app's name,
-  then the repository's; for anything else, use **… > Match installed app…** on its row.
+  then the repository's; for anything else, use **… > Match installed app…** on its row. The
+  scan runs in the background, so a slow computer's window does not freeze.
 - **Upgrade or Install** downloads the file for this computer into rrapps' cache folder (not your
   Downloads), checks its size and SHA-256 against `update.json`, and opens it: the Windows setup
   runs (and asks for elevation), the macOS disk image is mounted and its volume opens in Finder.

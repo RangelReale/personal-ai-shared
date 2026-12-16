@@ -4,7 +4,10 @@
 // settings alone:
 //
 //   cmake --build --preset windows --target make_screenshot
-//   build/windows/bin/Release/make_screenshot docs/screenshot.png
+//   build/windows/bin/Release/make_screenshot docs/screenshot.png [loading.png]
+//
+// With a second file, it also saves the window while the first page of repositories is in, to
+// check the loading panel.
 
 #include "core/Catalog.h"
 #include "core/IconCache.h"
@@ -52,15 +55,28 @@ int main(int argc, char *argv[])
     QApplication::setApplicationVersion(QStringLiteral("0.1.0"));
     QApplication::setWindowIcon(Icons::appIcon());
     const QString out = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("screenshot.png");
+    const QString loading = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QString();
 
     QNetworkAccessManager network;
     Catalog catalog(&network);
     Installer installer(&catalog, &network);
     MainWindow window(&catalog, &installer);
     window.resize(760, 680);
+    // Laid out and painted with the real platform's fonts, but never on screen.
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
 
     bool done = false;
     QObject::connect(&catalog, &Catalog::changed, [&done] { done = true; });
+    bool grabbed = loading.isEmpty();
+    QObject::connect(&catalog, &Catalog::progressChanged, [&] {
+        if (grabbed || catalog.progress().repositories == 0)
+            return;
+        grabbed = true;
+        window.grab().save(loading);
+        std::printf("wrote %s (%d of %d repositories)\n", qPrintable(loading),
+                    catalog.progress().repositories, catalog.progress().repositoriesTotal);
+    });
     catalog.refresh();
     QElapsedTimer timer;
     timer.start();
@@ -81,9 +97,6 @@ int main(int argc, char *argv[])
     for (const QString &e : catalog.errors())
         std::printf("error: %s\n", qPrintable(e));
 
-    // Laid out and painted with the real platform's fonts, but never on screen.
-    window.setAttribute(Qt::WA_DontShowOnScreen);
-    window.show();
     wait(500);
     if (!window.grab().save(out)) {
         std::fprintf(stderr, "cannot write %s\n", qPrintable(out));

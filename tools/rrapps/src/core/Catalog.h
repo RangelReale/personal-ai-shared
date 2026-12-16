@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppEntry.h"
+#include "Discovery.h"
 #include "InstalledApps.h"
 #include "Settings.h"
 
@@ -10,7 +11,6 @@
 
 #include <functional>
 
-class Discovery;
 class IconCache;
 class GitHub;
 class QNetworkAccessManager;
@@ -23,9 +23,11 @@ class Catalog : public QObject
 public:
     using Scanner = std::function<QList<InstalledApp>()>;
 
-    // `scanner` lists the installed apps; tests pass their own.
-    Catalog(QNetworkAccessManager *network, Scanner scanner = InstalledApps::scan,
-            QObject *parent = nullptr);
+    // `scanner` lists the installed apps; tests pass their own, which runs at once. The default,
+    // InstalledApps::scan, runs on a worker thread: reading the registry or every app bundle
+    // takes seconds on a slow computer, and would freeze the window.
+    explicit Catalog(QNetworkAccessManager *network, Scanner scanner = {},
+                     QObject *parent = nullptr);
 
     Settings &settings() { return m_settings; }
     void saveSettings();
@@ -36,7 +38,11 @@ public:
     const AppEntry *find(const QString &id) const;
     QStringList errors() const { return m_errors; }
     QDateTime lastRefresh() const { return m_lastRefresh; }
+    // True from refresh() until changed() has the new list, the installed scan included.
     bool isRefreshing() const;
+    // How far the running refresh is; isCheckingInstalled() says whether only the installed scan is left.
+    const Discovery::Progress &progress() const;
+    bool isCheckingInstalled() const { return m_applying; }
     int updateCount() const;
 
     // Scans GitHub again; changed() follows.
@@ -56,11 +62,15 @@ public:
 
 signals:
     void refreshStarted();
+    void progressChanged();
     void iconChanged(const QString &id);
     void changed();
 
 private:
     void applyInstalled(AppList &apps, const QList<InstalledApp> &installed) const;
+    // Lists the installed apps, on a worker thread for the default scanner, then calls `then`
+    // on this object's thread.
+    void scanInstalled(std::function<void(const QList<InstalledApp> &)> then);
 
     Settings m_settings;
     GitHub *m_github;
@@ -68,6 +78,9 @@ private:
     IconCache *m_icons;
     std::function<QString(const QString &)> m_tokens;
     Scanner m_scanner;
+    bool m_background = false;  // the scanner runs on a worker thread
+    bool m_applying = false;    // a refresh's installed scan is running
+    bool m_rescanning = false;
     AppList m_apps;
     QStringList m_errors;
     QDateTime m_lastRefresh;

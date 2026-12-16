@@ -26,7 +26,7 @@ if(RRAPPS_QT_SUBDIR)
     list(PREPEND CMAKE_PREFIX_PATH "${rrapps_qt_root}/${RRAPPS_QT_SUBDIR}")
 endif()
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Concurrent Test)
 qt_standard_project_setup()
 
 # The shared modules of this same checkout, as an app would fetch them: only update-check.
@@ -49,6 +49,7 @@ qt_add_library(rrapps_core STATIC
 )
 target_include_directories(rrapps_core PUBLIC src)
 target_link_libraries(rrapps_core PUBLIC Qt6::Core Qt6::Network shared::update_check)
+target_link_libraries(rrapps_core PRIVATE Qt6::Concurrent)
 if(WIN32)
     target_sources(rrapps_core PRIVATE src/platform/InstalledApps_win.cpp
         src/platform/SecretStore_win.cpp)

@@ -71,6 +71,47 @@ private slots:
         qputenv("RRAPPS_CACHE_DIR", m_dir.filePath("cache").toUtf8());
     }
 
+    void progressText()
+    {
+        Discovery::Progress p;
+        QCOMPARE(MainWindow::progressText(p, false), QStringLiteral("Connecting to GitHub…"));
+        p.repositories = 50;
+        p.repositoriesTotal = 386;
+        QCOMPARE(MainWindow::progressText(p, false), QStringLiteral("Read 50 of 386 repositories"));
+        p.releases = 3;
+        p.releasesTotal = 8;
+        QCOMPARE(MainWindow::progressText(p, false),
+                 QStringLiteral("Read 50 of 386 repositories · 3 of 8 release files"));
+        QCOMPARE(MainWindow::progressText(p, true),
+                 QStringLiteral("Checking which apps are installed…"));
+    }
+
+    void panelWhileTheListIsEmpty()
+    {
+        Catalog catalog(&m_network, [] { return QList<InstalledApp>{}; });
+        catalog.settings().owners.clear();  // no network: the scan ends at once with nothing
+        Installer installer(&catalog, &m_network);
+        MainWindow window(&catalog, &installer);
+        QVERIFY(window.messagePanel()->isVisibleTo(&window));
+
+        // Loading: the panel says so, instead of an empty window.
+        QSignalSpy changed(&catalog, &Catalog::changed);
+        catalog.refresh();
+        QVERIFY(catalog.isRefreshing());
+        QCOMPARE(window.messageTitle()->text(), QStringLiteral("Looking for your apps on GitHub…"));
+        QCOMPARE(window.messageDetail()->text(), QStringLiteral("Connecting to GitHub…"));
+
+        QVERIFY(changed.wait(10000));
+        QVERIFY(!catalog.isRefreshing());
+        QVERIFY(window.messagePanel()->isVisibleTo(&window));
+        QCOMPARE(window.messageTitle()->text(), QStringLiteral("No apps found"));
+
+        // Apps found: the list replaces the panel.
+        catalog.setApps({app("favdir", "1.13.0")});
+        QVERIFY(!window.messagePanel()->isVisibleTo(&window));
+        QVERIFY(window.row("o/favdir"));
+    }
+
     void listSectionsFilterInstall()
     {
         QList<InstalledApp> installed{{"favdir", "1.12.0"}, {"qgpui", "1.7.0"}};

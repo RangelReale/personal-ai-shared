@@ -33,7 +33,7 @@ QString Discovery::query()
         "repositoryOwner(login:$login){"
         "repositories(first:50,after:$cursor,ownerAffiliations:[OWNER],"
         "orderBy:{field:PUSHED_AT,direction:DESC}){"
-        "pageInfo{hasNextPage endCursor}"
+        "totalCount pageInfo{hasNextPage endCursor}"
         "nodes{name isPrivate isArchived url description defaultBranchRef{name} "
         "rules:object(expression:\"HEAD:.github/personal-rules.yml\"){...on Blob{text}} "
         "latestRelease{tagName publishedAt url "
@@ -80,6 +80,8 @@ Discovery::Page Discovery::parsePage(const QJsonObject &data, const QString &own
     const QJsonObject pageInfo = repos.value(QStringLiteral("pageInfo")).toObject();
     page.hasNextPage = pageInfo.value(QStringLiteral("hasNextPage")).toBool();
     page.endCursor = pageInfo.value(QStringLiteral("endCursor")).toString();
+    page.totalCount = repos.value(QStringLiteral("totalCount")).toInt();
+    page.read = int(repos.value(QStringLiteral("nodes")).toArray().size());
 
     for (const QJsonValue &repoValue : repos.value(QStringLiteral("nodes")).toArray()) {
         const QJsonObject repo = repoValue.toObject();
@@ -199,6 +201,8 @@ void Discovery::start(const Options &options)
     m_options = options;
     m_apps.clear();
     m_errors.clear();
+    m_progress = {};
+    emit progressChanged();
     m_pending = 1;  // held until every owner's first request is out
     for (const QString &owner : options.owners)
         fetchPage(owner, {});
@@ -211,8 +215,9 @@ void Discovery::fetchPage(const QString &owner, const QString &cursor)
     QJsonObject vars{{QStringLiteral("login"), owner}};
     vars.insert(QStringLiteral("cursor"), cursor.isEmpty() ? QJsonValue() : QJsonValue(cursor));
     const QString token = m_options.tokenFor ? m_options.tokenFor(owner) : QString();
+    const bool first = cursor.isEmpty();
     m_github->query(token, query(), vars,
-                    [this, owner](const QJsonObject &data, const QString &error) {
+                    [this, owner, first](const QJsonObject &data, const QString &error) {
                         if (!error.isEmpty())
                             m_errors.append(QStringLiteral("%1: %2").arg(owner, error));
                         if (!data.isEmpty()) {
@@ -220,6 +225,11 @@ void Discovery::fetchPage(const QString &owner, const QString &cursor)
                             if (!page.error.isEmpty())
                                 m_errors.append(page.error);
                             m_apps.append(page.projects);
+                            if (first)
+                                m_progress.repositoriesTotal += page.totalCount;
+                            m_progress.repositories += page.read;
+                            m_progress.releasesTotal += int(page.candidates.size());
+                            emit progressChanged();
                             for (const Candidate &c : page.candidates)
                                 fetchManifest(c);
                             if (page.hasNextPage && !page.endCursor.isEmpty())
@@ -252,6 +262,8 @@ void Discovery::fetchManifest(const Candidate &candidate)
             else
                 m_errors.append(tr("%1: update.json: %2").arg(where, error));
         }
+        ++m_progress.releases;
+        emit progressChanged();
         done();
     });
 }
