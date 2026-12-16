@@ -25,7 +25,8 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
   would never hide.
 - **Showing the window:** restore the saved geometry on the first show (not at construction while
   hidden at sign-in, when monitors may be missing), `showNormal()` if minimised, bring it to the
-  current virtual desktop / Space, then `raise()` and `activateWindow()`.
+  current virtual desktop / Space, then `raise()` and `activateWindow()`. Restore it again when
+  shown from hidden after the monitor setup changed (see "Window geometry" below).
 - **Save the geometry when hiding to the tray**, not only in `closeEvent`: a tray app is quit from
   the tray menu while hidden.
 - **macOS Dock click:** handle the reopen Apple event (`kAEReopenApplication`), not
@@ -47,6 +48,25 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
 - **Dialog screen:** Qt keeps a dialog inside the screen it has on record for the owner, which goes
   stale when a monitor came on after sign-in. Centre each dialog on the screen that holds its
   window, kept inside that screen's available area (`Desktop::centredOnWindow`, unit-tested).
+- **Window geometry (`saveGeometry()`) goes stale when a monitor goes away.** An HDMI or KVM
+  switcher that moves a monitor to another computer looks like an unplugged monitor to Windows: it
+  moves every window onto the screens left, and Qt keeps the screen number of the window's old
+  screen. `saveGeometry()` stores that number, and `restoreGeometry()` then moves a window that
+  does not fit onto it, so apps open on the wrong monitor, mostly the ones started or closed while
+  the monitor was away. The same happens when a monitor wakes late at sign-in.
+  - Keep one geometry per monitor setup: a key made from the sorted `QScreen::geometry()` of every
+    screen (`2560x1080-2560+0,3440x1440+0+0`), holding `normalGeometry()` and the maximised flag,
+    plus the key last used (favdir `WindowPlacement`, `window/placements/<setup>`). A setup never
+    seen starts from the last one.
+  - Place the saved rectangle on the screens that exist, in a pure function the tests can call: on
+    the screen that holds its centre, else the one it overlaps most, else centred on the primary;
+    shrink it to fit the frame, then move its frame inside the available area. Test it with a
+    screen at negative coordinates.
+  - When the window is hidden and the setup has changed, do not save: Windows may have moved it.
+    Restore again on the next show instead of only the first.
+  - Keep reading the old `saveGeometry()` bytes once, for settings written by older versions.
+  - To try it: run a test copy (`--data <folder>`), move its window to the other monitor with
+    `SetWindowPos`, hide it to the tray, start it again, and read where it opens.
 
 ## macOS look
 
