@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QPainter>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
@@ -21,6 +22,28 @@
 namespace {
 
 constexpr int IconSize = 36;
+constexpr int VersionWidth = 170;
+
+// Colours of the status line, readable on light and dark backgrounds.
+const QColor UpToDate(0x2E, 0xA0, 0x5E);
+const QColor UpdateWaiting(0x2F, 0x7B, 0xE8);
+
+// A one-line label that ends in an ellipsis when it does not fit, instead of cutting a letter.
+class ElidedLabel : public QLabel
+{
+public:
+    using QLabel::QLabel;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setPen(palette().color(foregroundRole()));
+        const QRect r = contentsRect();
+        painter.drawText(r, int(alignment()) | Qt::TextSingleLine,
+                         fontMetrics().elidedText(text(), Qt::ElideRight, r.width()));
+    }
+};
 
 QString ago(const QDateTime &when)
 {
@@ -55,7 +78,7 @@ AppRow::AppRow(QWidget *parent)
     m_name->setFont(bold);
     m_name->setTextInteractionFlags(Qt::NoTextInteraction);
 
-    m_source = new QLabel(this);
+    m_source = new ElidedLabel(this);
     m_source->setForegroundRole(QPalette::PlaceholderText);
     m_source->setMinimumWidth(80);
     m_source->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -70,17 +93,28 @@ AppRow::AppRow(QWidget *parent)
     text->addWidget(m_source);
     text->addWidget(m_message);
 
-    m_installed = new QLabel(this);
-    m_installed->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_latest = new QLabel(this);
-    m_latest->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_version = new QLabel(this);
+    m_version->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_version->setTextFormat(Qt::RichText);
+    QFont versionFont = m_version->font();
+    versionFont.setPointSizeF(versionFont.pointSizeF() * 1.1);
+    m_version->setFont(versionFont);
+    m_status = new QLabel(this);
+    m_status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     auto *versions = new QVBoxLayout;
     versions->setSpacing(1);
-    versions->addWidget(m_installed);
-    versions->addWidget(m_latest);
+    versions->addWidget(m_version);
+    versions->addWidget(m_status);
+    // The same width in every row, so the versions line up down the list.
+    m_version->setFixedWidth(VersionWidth);
+    m_status->setFixedWidth(VersionWidth);
 
     m_action = new QPushButton(this);
     m_action->setMinimumWidth(96);
+    // A row without the button keeps its room, so the versions line up with rows that have one.
+    QSizePolicy actionPolicy = m_action->sizePolicy();
+    actionPolicy.setRetainSizeWhenHidden(true);
+    m_action->setSizePolicy(actionPolicy);
     m_progress = new QProgressBar(this);
     m_progress->setFixedWidth(96);
     m_progress->setTextVisible(true);
@@ -116,9 +150,13 @@ void AppRow::setEntry(const AppEntry &entry, const QString &iconPath)
 {
     m_entry = entry;
     QString name = entry.name.toHtmlEscaped();
+    QStringList tags;
     if (entry.isPrivate)
-        name += QStringLiteral(" <span style='font-weight:normal; font-size:small'>· %1</span>")
-                    .arg(tr("private"));
+        tags << tr("private");
+    if (!entry.stage.isEmpty())
+        tags << entry.stage.toHtmlEscaped();
+    for (const QString &tag : std::as_const(tags))
+        name += QStringLiteral(" <span style='font-weight:normal; font-size:small'>· %1</span>").arg(tag);
     m_name->setText(name);
     QString source = entry.source();
     if (!entry.description.isEmpty())
@@ -129,24 +167,62 @@ void AppRow::setEntry(const AppEntry &entry, const QString &iconPath)
 
     using S = AppEntry::Status;
     const S status = entry.status();
-    if (status == S::NoAsset && entry.installedVersion.isEmpty()) {
-        // Nothing to install here: say where it runs instead.
-        const QStringList platforms = entry.platforms();
-        m_installed->setText(platforms.isEmpty() ? tr("No downloads")
-                                                 : tr("For %1").arg(platforms.join(QStringLiteral(", "))));
-    } else {
-        m_installed->setText(entry.installedVersion.isEmpty()
-                                 ? tr("Not installed")
-                                 : tr("Installed %1").arg(entry.installedVersion));
-    }
+    const QString version = entry.manifest.version.toHtmlEscaped();
     const QString when = ago(entry.manifest.published);
-    QString latest = status == S::UpdateAvailable
-                         ? tr("<b>New %1</b>").arg(entry.manifest.version.toHtmlEscaped())
-                         : tr("Latest %1").arg(entry.manifest.version.toHtmlEscaped());
+    const QStringList platforms = entry.platforms();
+    QString state;
+    QColor color;
+    bool strong = false;
+    switch (status) {
+    case S::UpdateAvailable:
+        m_version->setText(QStringLiteral("%1 &rarr; <b>%2</b>")
+                               .arg(entry.installedVersion.toHtmlEscaped(), version));
+        state = tr("Update available");
+        color = UpdateWaiting;
+        strong = true;
+        break;
+    case S::Installed:
+        m_version->setText(entry.installedVersion.toHtmlEscaped());
+        state = QStringLiteral("\u2713 ") + tr("Up to date");
+        color = UpToDate;
+        break;
+    case S::NotInstalled:
+        m_version->setText(version);
+        state = tr("Not installed");
+        break;
+    case S::NoAsset:
+    case S::NoUpdateCheck:
+        // Nothing to install here: say what the release is for instead.
+        m_version->setText(entry.tag.isEmpty() && !entry.updateCheck
+                               ? QStringLiteral("<span style='font-weight:normal'>%1</span>")
+                                     .arg(tr("No releases"))
+                               : version);
+        if (!platforms.isEmpty())
+            state = tr("For %1").arg(platforms.join(QStringLiteral(", ")));
+        else if (!entry.tag.isEmpty())
+            state = entry.updateCheck ? tr("No downloads") : tr("No files");
+        break;
+    }
     if (!when.isEmpty())
-        latest += QStringLiteral(" · ") + when;
-    m_latest->setText(latest);
-    m_latest->setToolTip(entry.tag);
+        state = state.isEmpty() ? when : state + QStringLiteral(" · ") + when;
+    m_status->setText(state);
+    m_status->setVisible(!state.isEmpty());
+    QFont statusFont = font();
+    statusFont.setBold(strong);
+    m_status->setFont(statusFont);
+    if (color.isValid()) {
+        QPalette pal = m_status->palette();
+        pal.setColor(QPalette::WindowText, color);
+        m_status->setPalette(pal);
+        m_status->setForegroundRole(QPalette::WindowText);
+    } else {
+        m_status->setPalette(palette());
+        m_status->setForegroundRole(QPalette::PlaceholderText);
+    }
+    m_version->setToolTip(entry.installedVersion.isEmpty()
+                              ? entry.tag
+                              : tr("Installed %1, latest %2 (%3)")
+                                    .arg(entry.installedVersion, entry.manifest.version, entry.tag));
     updateButton();
 }
 
@@ -217,6 +293,7 @@ void AppRow::updateButton()
         m_action->setVisible(false);
         break;
     case S::NoAsset:
+    case S::NoUpdateCheck:
         // Listed only: the release page and the download links are in the menu.
         m_action->setVisible(false);
         break;
@@ -235,9 +312,11 @@ void AppRow::showMenu(const QPoint &globalPos)
     if (m_entry.asset && !m_busy && m_entry.status() == AppEntry::Status::Installed)
         menu.addAction(tr("Reinstall %1").arg(m_entry.manifest.version),
                        this, [this, id] { emit installRequested(id); });
-    menu.addAction(tr("Release notes…"), this, [this, id] { emit notesRequested(id); });
+    if (m_entry.updateCheck)
+        menu.addAction(tr("Release notes…"), this, [this, id] { emit notesRequested(id); });
     const QUrl release = m_entry.manifest.url;
-    menu.addAction(tr("Open release page"), this, [release] { QDesktopServices::openUrl(release); });
+    menu.addAction(m_entry.tag.isEmpty() ? tr("Open releases") : tr("Open release page"), this,
+                   [release] { QDesktopServices::openUrl(release); });
     const QUrl repo = m_entry.repoUrl;
     menu.addAction(tr("Open repository"), this, [repo] { QDesktopServices::openUrl(repo); });
     if (m_entry.asset) {
@@ -252,7 +331,9 @@ void AppRow::showMenu(const QPoint &globalPos)
                            [url] { QApplication::clipboard()->setText(url.toString()); });
         }
     }
-    menu.addSeparator();
-    menu.addAction(tr("Match installed app…"), this, [this, id] { emit matchRequested(id); });
+    if (m_entry.updateCheck) {
+        menu.addSeparator();
+        menu.addAction(tr("Match installed app…"), this, [this, id] { emit matchRequested(id); });
+    }
     menu.exec(globalPos);
 }

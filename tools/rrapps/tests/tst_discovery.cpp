@@ -28,6 +28,28 @@ QJsonObject repo(const QString &name, const QJsonArray &releases, bool archived 
                        {"releases", QJsonObject{{"nodes", releases}}}};
 }
 
+// A repository set up with personal-rules: its rules file, and its latest release's files.
+QJsonObject rulesRepo(const QString &name, const QJsonArray &releases, const QString &rules,
+                      const QString &latestTag, const QStringList &files)
+{
+    QJsonObject r = repo(name, releases);
+    r.insert("rules", QJsonObject{{"text", rules}});
+    if (latestTag.isEmpty()) {
+        r.insert("latestRelease", QJsonValue());
+    } else {
+        QJsonArray nodes;
+        for (const QString &file : files)
+            nodes.append(QJsonObject{{"name", file}, {"url", "https://example.test/" + file},
+                                     {"size", 100}});
+        r.insert("latestRelease",
+                 QJsonObject{{"tagName", latestTag},
+                             {"publishedAt", "2026-12-10T10:00:00Z"},
+                             {"url", "https://github.com/o/" + name + "/releases/tag/" + latestTag},
+                             {"files", QJsonObject{{"nodes", nodes}}}});
+    }
+    return r;
+}
+
 QJsonObject page(const QJsonArray &repos, bool next = false)
 {
     return QJsonObject{
@@ -92,6 +114,78 @@ private slots:
 
         const Discovery::Page withArchived = Discovery::parsePage(data, "o", true);
         QCOMPARE(withArchived.candidates.size(), 4);
+    }
+
+    void personalRulesProjects()
+    {
+        const QString early = "version: 0.6.0\nstage: early   # early: merge locally\n";
+        const QString established = "# record\nstage: established\nlanguage: rust\n";
+        const Discovery::Page p = Discovery::parsePage(
+            page({// An app with update.json keeps its stage and is no project.
+                  rulesRepo("favdir", {release("v1.13.0", true)}, established, "v1.13.0", {}),
+                  // An Android app without update.json, its files telling the platform.
+                  rulesRepo("cooking-clock", {release("v1.2.1", false)}, early, "v1.2.1",
+                            {"SHA256SUMS.txt", "cooking-clock-v1.2.1.apk"}),
+                  // No release yet.
+                  rulesRepo("songdb-poc1", {}, early, {}, {}),
+                  // An old tag the parser does not take.
+                  rulesRepo("peopleface", {release("v1.26", false)}, early, "v1.26",
+                            {"peopleface-1.26-release.apk", "peopleface-1.26.ipa",
+                             "peopleface-setup.exe"}),
+                  // No rules file and no update.json: not listed at all.
+                  repo("scratch", {release("v1.0.0", false)})}),
+            "o", false);
+        QCOMPARE(p.candidates.size(), 1);
+        QCOMPARE(p.candidates[0].entry.stage, QString("established"));
+        QVERIFY(p.candidates[0].entry.updateCheck);
+        QCOMPARE(p.projects.size(), 3);
+
+        const AppEntry &clock = p.projects[0];
+        QCOMPARE(clock.repo, QString("cooking-clock"));
+        QCOMPARE(clock.stage, QString("early"));
+        QVERIFY(!clock.updateCheck);
+        QCOMPARE(clock.status(), AppEntry::Status::NoUpdateCheck);
+        QCOMPARE(clock.manifest.version, QString("1.2.1"));
+        QCOMPARE(clock.tag, QString("v1.2.1"));
+        QVERIFY(clock.manifest.published.isValid());
+        QCOMPARE(clock.manifest.url.toString(),
+                 QString("https://github.com/o/cooking-clock/releases/tag/v1.2.1"));
+        QCOMPARE(clock.platforms(), QStringList({"Android"}));
+        QVERIFY(!clock.asset);
+
+        const AppEntry &songdb = p.projects[1];
+        QVERIFY(songdb.tag.isEmpty());
+        QVERIFY(songdb.manifest.version.isEmpty());
+        QCOMPARE(songdb.manifest.url.toString(), QString("https://github.com/o/songdb-poc1/releases"));
+
+        const AppEntry &people = p.projects[2];
+        QCOMPARE(people.manifest.version, QString("1.26"));
+        QCOMPARE(people.platforms(), QStringList({"Windows", "Android", "iOS"}));
+
+        // Even an installed copy does not make a project installable.
+        AppEntry installed = clock;
+        installed.installedVersion = "1.0.0";
+        QCOMPARE(installed.status(), AppEntry::Status::NoUpdateCheck);
+    }
+
+    void stageAndPlatform()
+    {
+        QCOMPARE(Discovery::stageOf("stage: early"), QString("early"));
+        QCOMPARE(Discovery::stageOf("a: 1\nstage:   Established  # pr\n"), QString("established"));
+        QCOMPARE(Discovery::stageOf("# stage: early\nversion: 1"), QString());
+        QCOMPARE(Discovery::stageOf(""), QString());
+
+        QCOMPARE(Discovery::platformOf("x-1.0.apk"), QString("android"));
+        QCOMPARE(Discovery::platformOf("X.AAB"), QString("android"));
+        QCOMPARE(Discovery::platformOf("x-ios.ipa"), QString("ios"));
+        QCOMPARE(Discovery::platformOf("x-setup.exe"), QString("windows-x86_64"));
+        QCOMPARE(Discovery::platformOf("x.msi"), QString("windows-x86_64"));
+        QCOMPARE(Discovery::platformOf("x-macos.dmg"), QString("macos"));
+        QCOMPARE(Discovery::platformOf("x_amd64.deb"), QString("linux"));
+        QCOMPARE(Discovery::platformOf("X-x86_64.AppImage"), QString("linux"));
+        QCOMPARE(Discovery::platformOf("SHA256SUMS.txt"), QString());
+        QCOMPARE(Discovery::platformOf("x-ios-simulator.zip"), QString());
+        QCOMPARE(Discovery::platformOf("update.json"), QString());
     }
 
     void unknownOwner()

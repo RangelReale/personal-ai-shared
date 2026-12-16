@@ -9,8 +9,9 @@ class QProgressBar;
 class QPushButton;
 class QToolButton;
 
-// One app in the list: its icon and name, where it comes from, the installed and the latest
-// version, and the button that installs or upgrades it.
+// One app in the list: its icon and name, where it comes from, its version with a coloured
+// status line under it (up to date, update available...), and the button that installs or
+// upgrades it.
 class AppRow : public QFrame
 {
     Q_OBJECT
@@ -47,8 +48,8 @@ private:
     QLabel *m_icon;
     QLabel *m_name;
     QLabel *m_source;
-    QLabel *m_installed;
-    QLabel *m_latest;
+    QLabel *m_version;  // 1.3.0, or 1.1.0 -> 1.3.0 when an update waits
+    QLabel *m_status;   // Up to date, Update available, For Android... with the release's age
     QLabel *m_message;
     QPushButton *m_action;
     QProgressBar *m_progress;

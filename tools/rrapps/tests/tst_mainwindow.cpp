@@ -164,6 +164,50 @@ private slots:
         QCOMPARE(busy.count(), 0);
     }
 
+    void projectsWithoutUpdateCheck()
+    {
+        Catalog catalog(&m_network, [] { return QList<InstalledApp>{}; });
+        Installer installer(&catalog, &m_network);
+        installer.setLauncher([](const QString &) { return true; });
+        MainWindow window(&catalog, &installer);
+        AppEntry project = otherPlatform("cooking-clock", {"android"});
+        project.updateCheck = false;
+        project.stage = "early";
+        AppEntry empty;
+        empty.owner = "o";
+        empty.repo = empty.name = "songdb-poc1";
+        empty.updateCheck = false;
+        empty.stage = "established";
+        catalog.setApps({project, empty});
+
+        AppRow *row = window.row("o/cooking-clock");
+        QVERIFY(row);
+        QVERIFY(row->actionButton()->isHidden());
+        QStringList texts;
+        for (QLabel *label : row->findChildren<QLabel *>())
+            texts << label->text();
+        QVERIFY2(texts.contains("For Android"), qPrintable(texts.join(" | ")));
+        QVERIFY2(texts.contains("2.0.0"), qPrintable(texts.join(" | ")));
+        bool stage = false;
+        for (const QString &t : std::as_const(texts))
+            stage = stage || t.contains("early");
+        QVERIFY2(stage, qPrintable(texts.join(" | ")));
+
+        texts.clear();
+        for (QLabel *label : window.row("o/songdb-poc1")->findChildren<QLabel *>())
+            texts << label->text();
+        bool noReleases = false;
+        for (const QString &t : std::as_const(texts))
+            noReleases = noReleases || t.contains("No releases");
+        QVERIFY2(noReleases, qPrintable(texts.join(" | ")));
+
+        bool section = false;
+        for (QLabel *label : window.findChildren<QLabel *>())
+            section = section || label->text() == "Without update check (2)";
+        QVERIFY(section);
+        QCOMPARE(catalog.updateCount(), 0);
+    }
+
     void tamperedDownloadIsNotOpened()
     {
         Catalog catalog(&m_network, [] { return QList<InstalledApp>{}; });

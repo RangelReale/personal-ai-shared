@@ -51,6 +51,8 @@ QStringList AppEntry::platforms() const
 
 AppEntry::Status AppEntry::status() const
 {
+    if (!updateCheck)
+        return Status::NoUpdateCheck;
     if (installedVersion.isEmpty())
         return asset ? Status::NotInstalled : Status::NoAsset;
     const std::optional<int> cmp = uc::compareVersions(manifest.version, installedVersion);

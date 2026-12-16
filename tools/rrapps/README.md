@@ -22,6 +22,14 @@ and which is the latest, and installs or upgrades one with a click. It runs on W
 - **Phone and other-platform apps** (Android, iOS, or a Windows-only app on a Mac) are listed
   under **Other platforms** with the platforms they are for, and no install button: their row's
   **…** menu has the release page and each platform's download link (to open an APK on a phone).
+- **Repositories without update check**: a repository set up with personal-ai-rules
+  (`.github/personal-rules.yml`) but with no `update.json` is listed under **Without update
+  check**, with its latest release's version and the platforms its files are for (an `.apk` is
+  Android), and no install button. Every row from such a repository shows its stage (early,
+  established) after the name.
+- **Each row** shows one version and a coloured line under it: *✓ Up to date*, *Update
+  available* (with the installed and the new version), *Not installed*, or what the release is
+  for, with the release's age.
 - **Icons**: each row shows its app's icon, found in the repository by rules written for how my
   projects keep them (`resources/<app>.ico`, `icon/<app>-256.png`, `apps/<app>/icons/`,
   Android's `mipmap-*/ic_launcher.png`...; see `src/core/IconRules.h`). The tree is read again
