@@ -29,6 +29,7 @@ const char *statusText(AppEntry::Status status)
     case AppEntry::Status::NotInstalled: return "not installed";
     case AppEntry::Status::Installed: return "installed";
     case AppEntry::Status::NoAsset: return "no asset";
+    case AppEntry::Status::NoUpdateCheck: return "no update check";
     }
     return "?";
 }

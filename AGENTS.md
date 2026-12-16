@@ -2,8 +2,11 @@
 
 A library of unrelated shared modules, one folder per language (`rust/`, `go/`, `cpp/`,
 `android/`, `dart/`) and cross-language contracts in `spec/`, plus standalone tools in `tools/`
-(see `tools/README.md`). `README.md` is for people who use the
-modules: layout, how each language consumes them, versions, and what goes in.
+(see `tools/README.md`) and guides per kind of app in `app-guides/`. `README.md` is for people who
+use the modules: layout, how each language consumes them, versions, and what goes in.
+
+**Building or changing an app of a kind `app-guides/` covers** (Qt 6: `app-guides/qt6.md`), here or
+in another repository, read that guide first, and add what you learn to it in the same change.
 
 The `personal-rules` plugin supplies the general rules (worktrees, commits, merging by stage,
 releases, changelog). This file holds only what is specific to this repository.

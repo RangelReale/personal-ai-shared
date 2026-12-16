@@ -20,6 +20,11 @@ not part of the library's version.
 |---|---|
 | [`rrapps`](tools/rrapps/README.md) | tray app (Windows, macOS) listing my apps that publish `update.json`, with the installed and latest version, and a button to install or upgrade |
 
+## App guides
+
+[`app-guides/`](app-guides/README.md) keeps what I learned building one kind of app, so the next
+one starts with it: [Qt 6 desktop apps](app-guides/qt6.md) so far.
+
 ## Layout
 
 Language comes first, so each folder is an ordinary project for its build tool. The root of each
