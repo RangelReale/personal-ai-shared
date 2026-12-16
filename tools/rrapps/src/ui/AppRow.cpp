@@ -104,9 +104,7 @@ AppRow::AppRow(QWidget *parent)
     connect(m_action, &QPushButton::clicked, this, [this] {
         if (m_busy) {
             emit cancelRequested(m_entry.id());
-        } else if (m_entry.status() == AppEntry::Status::NoAsset) {
-            QDesktopServices::openUrl(m_entry.manifest.url);
-        } else {
+        } else if (m_entry.asset) {
             emit installRequested(m_entry.id());
         }
     });
@@ -131,9 +129,16 @@ void AppRow::setEntry(const AppEntry &entry, const QString &iconPath)
 
     using S = AppEntry::Status;
     const S status = entry.status();
-    m_installed->setText(entry.installedVersion.isEmpty()
-                             ? tr("Not installed")
-                             : tr("Installed %1").arg(entry.installedVersion));
+    if (status == S::NoAsset && entry.installedVersion.isEmpty()) {
+        // Nothing to install here: say where it runs instead.
+        const QStringList platforms = entry.platforms();
+        m_installed->setText(platforms.isEmpty() ? tr("No downloads")
+                                                 : tr("For %1").arg(platforms.join(QStringLiteral(", "))));
+    } else {
+        m_installed->setText(entry.installedVersion.isEmpty()
+                                 ? tr("Not installed")
+                                 : tr("Installed %1").arg(entry.installedVersion));
+    }
     const QString when = ago(entry.manifest.published);
     QString latest = status == S::UpdateAvailable
                          ? tr("<b>New %1</b>").arg(entry.manifest.version.toHtmlEscaped())
@@ -212,9 +217,8 @@ void AppRow::updateButton()
         m_action->setVisible(false);
         break;
     case S::NoAsset:
-        m_action->setText(tr("Release page"));
-        m_action->setToolTip(tr("This release has no download for this computer"));
-        m_action->setVisible(true);
+        // Listed only: the release page and the download links are in the menu.
+        m_action->setVisible(false);
         break;
     }
 }
@@ -240,6 +244,13 @@ void AppRow::showMenu(const QPoint &globalPos)
         const QUrl url = m_entry.asset->url;
         menu.addAction(tr("Copy download link"), this,
                        [url] { QApplication::clipboard()->setText(url.toString()); });
+    } else {
+        // An Android or other-platform app: its links, to open on the device it is for.
+        for (const auto &[key, asset] : m_entry.manifest.assets) {
+            const QUrl url = asset.url;
+            menu.addAction(tr("Copy %1 download link").arg(key), this,
+                           [url] { QApplication::clipboard()->setText(url.toString()); });
+        }
     }
     menu.addSeparator();
     menu.addAction(tr("Match installed app…"), this, [this, id] { emit matchRequested(id); });

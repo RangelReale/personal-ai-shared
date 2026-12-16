@@ -114,6 +114,15 @@ private slots:
         QCOMPARE(catalog.takeNewUpdates().size(), 1);  // a newer version notifies again
     }
 
+    void platforms()
+    {
+        AppEntry e = app("x", "1.0.0", false);
+        for (const QString &key : {"ios", "android", "macos", "windows-x86_64", "windows-aarch64",
+                                   "freebsd-x86_64"})
+            e.manifest.assets[key] = uc::Asset{key, {}, QUrl("https://example.test/" + key), 1, {}};
+        QCOMPARE(e.platforms(), QStringList({"Windows", "macOS", "Android", "iOS", "freebsd-x86_64"}));
+    }
+
     void settingsRoundTrip()
     {
         {
