@@ -18,4 +18,5 @@ local/
 /dart/**/.dart_tool/
 /dart/**/pubspec.lock
 .idea/
+.vscode/
 *.iml
