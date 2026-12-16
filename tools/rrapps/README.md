@@ -37,13 +37,13 @@ whose checksum does not match.
 
 Private repositories need a token. In Settings, either:
 
-- give a **fine-grained personal access token** with read-only **Contents** and **Metadata**
-  for all repositories of its owner. A fine-grained token reaches one owner, so add one per
-  owner (the table's **Set token…**), or one for every owner whose public repositories are
-  enough; or
+- give each owner a **fine-grained personal access token** with read-only **Contents** and
+  **Metadata** for all of that owner's repositories (select the owner, **Set token…**). A
+  fine-grained token reaches one user or organisation, so RangelReale and rrgmc need one each;
+  or
 - leave the GitHub CLI's token in use (`gh auth token`, on by default), if `gh` is signed in.
 
-Tokens are kept in Windows Credential Manager (`rrapps:github-token…`) or the macOS login
+Tokens are kept in Windows Credential Manager (`rrapps:github-token:<owner>`) or the macOS login
 keychain (service `rrapps`), never in the settings.
 
 Each refresh (hourly by default, and **Refresh** / F5) costs about 11 GraphQL points per 50
