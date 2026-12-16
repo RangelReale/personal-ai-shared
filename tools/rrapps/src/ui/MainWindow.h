@@ -44,6 +44,8 @@ public:
 
 public slots:
     void openSettings();
+    // Asks for a folder, remembers it and scans it for clones of the listed repositories.
+    void scanFolder();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -71,6 +73,9 @@ private:
     QPushButton *m_refresh = nullptr;  // not on macOS, where the toolbar holds the action
     QAction *m_refreshAction;
     QAction *m_settingsAction;
+    QAction *m_scanFolderAction;
+    QAction *m_rescanAction;
+    QString m_cloneNote;  // the last clone scan's outcome, shown in the status line
     QLabel *m_status;
     QWidget *m_list;
     QVBoxLayout *m_listLayout;

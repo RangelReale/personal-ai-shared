@@ -7,6 +7,7 @@ class Catalog;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QSpinBox;
 class QTableWidget;
 
@@ -33,6 +34,7 @@ private:
     Catalog *m_catalog;
     QTableWidget *m_owners;
     QHash<QString, QString> m_pendingTokens;  // owner -> new token; empty = remove
+    QListWidget *m_cloneRoots;
     QCheckBox *m_useGh;
     QCheckBox *m_archived;
     QCheckBox *m_notify;

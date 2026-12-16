@@ -42,6 +42,7 @@ qt_add_library(rrapps_core STATIC
     src/core/GitHub.h src/core/GitHub.cpp
     src/core/IconCache.h src/core/IconCache.cpp
     src/core/IconRules.h src/core/IconRules.cpp
+    src/core/LocalClones.h src/core/LocalClones.cpp
     src/core/InstalledApps.h src/core/InstalledApps.cpp
     src/core/ReleaseStream.h src/core/ReleaseStream.cpp
     src/core/SecretStore.h
@@ -136,7 +137,7 @@ endif()
 enable_testing()
 
 foreach(test_name tst_releasestream tst_discovery tst_installedapps tst_iconrules tst_download tst_catalog
-        tst_mainwindow tst_desktop)
+        tst_mainwindow tst_desktop tst_localclones)
     qt_add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE rrapps_ui Qt6::Test)
     # TAP: the plain-text logger prints nothing when stdout is a pipe on Windows.

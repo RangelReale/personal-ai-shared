@@ -15,6 +15,8 @@
 #include <QCloseEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -108,7 +110,18 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
                                      m_catalog->errors().join(QLatin1Char('\n')));
     });
 
-    connect(m_catalog, &Catalog::refreshStarted, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::refreshStarted, this, [this] {
+        m_cloneNote.clear();
+        updateStatus();
+    });
+    connect(m_catalog, &Catalog::cloneScanStarted, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::clonesScanned, this, [this](int found, const QStringList &errors) {
+        m_cloneNote = count(found, tr("%1 repository cloned"), tr("%1 repositories cloned"));
+        for (const QString &folder : errors)
+            m_cloneNote += QStringLiteral(" · ") + tr("could not read %1").arg(folder.toHtmlEscaped());
+        updateStatus();
+        updateTray();
+    });
     connect(m_catalog, &Catalog::changed, this, [this] {
         rebuild();
         notifyNewUpdates();
@@ -176,6 +189,11 @@ void MainWindow::createActions()
     m_settingsAction->setMenuRole(QAction::PreferencesRole);  // the app menu on macOS
     m_settingsAction->setToolTip(tr("Settings"));
     connect(m_settingsAction, &QAction::triggered, this, &MainWindow::openSettings);
+    m_scanFolderAction = new QAction(tr("S&can Folder for Clones…"), this);
+    m_scanFolderAction->setToolTip(tr("Find the git clones of the listed repositories in a folder"));
+    connect(m_scanFolderAction, &QAction::triggered, this, &MainWindow::scanFolder);
+    m_rescanAction = new QAction(tr("Rescan &Clone Folders"), this);
+    connect(m_rescanAction, &QAction::triggered, m_catalog, [this] { m_catalog->scanClones(); });
     auto *find = new QAction(tr("&Filter"), this);
     find->setShortcut(QKeySequence::Find);
     connect(find, &QAction::triggered, this, [this] {
@@ -199,6 +217,9 @@ void MainWindow::createActions()
     QMenu *file = menuBar()->addMenu(tr("&File"));
     file->addAction(m_refreshAction);
     file->addAction(find);
+    file->addSeparator();
+    file->addAction(m_scanFolderAction);
+    file->addAction(m_rescanAction);
     file->addSeparator();
     file->addAction(hide);
     file->addAction(m_settingsAction);
@@ -387,8 +408,15 @@ void MainWindow::updateStatus()
     m_refreshAction->setEnabled(!m_catalog->isRefreshing());
     if (m_refresh)
         m_refresh->setEnabled(m_refreshAction->isEnabled());
+    const bool scanning = m_catalog->isScanningClones();
+    m_scanFolderAction->setEnabled(!scanning);
+    m_rescanAction->setEnabled(!scanning && !m_catalog->settings().cloneRoots.isEmpty());
     if (m_catalog->isRefreshing()) {
         m_status->setText(tr("Looking for releases…"));
+        return;
+    }
+    if (scanning) {
+        m_status->setText(tr("Looking for clones…"));
         return;
     }
     QStringList parts;
@@ -407,6 +435,8 @@ void MainWindow::updateStatus()
     else if (!errors.isEmpty())
         parts << count(errors.size(), tr("<a href='errors'>%1 problem</a>"),
                        tr("<a href='errors'>%1 problems</a>"));
+    if (!m_cloneNote.isEmpty())
+        parts << m_cloneNote;
     m_status->setText(parts.join(QStringLiteral(" · ")));
 }
 
@@ -432,6 +462,13 @@ void MainWindow::updateTray()
     }
     m_trayMenu->addSeparator();
     // A dialog over a hidden window would open alone, on no desktop the user expects.
+    QAction *scan = m_trayMenu->addAction(tr("Scan Folder for Clones…"), this, [this] {
+        showAndFocus();
+        scanFolder();
+    });
+    scan->setEnabled(m_scanFolderAction->isEnabled());
+    if (!m_catalog->settings().cloneRoots.isEmpty())
+        m_trayMenu->addAction(m_rescanAction);
     m_trayMenu->addAction(tr("Settings…"), this, [this] {
         showAndFocus();
         openSettings();
@@ -506,11 +543,31 @@ void MainWindow::matchInstalled(const QString &id)
 
 void MainWindow::openSettings()
 {
+    const QStringList owners = m_catalog->settings().owners;
     SettingsDialog dialog(m_catalog, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
     restartTimer();
     m_catalog->refresh();
+    // Clones are kept only for the owners listed: another owner needs another look.
+    if (m_catalog->settings().owners != owners)
+        m_catalog->scanClones();
+    updateStatus();
+    updateTray();
+}
+
+void MainWindow::scanFolder()
+{
+    const QStringList roots = m_catalog->settings().cloneRoots;
+    const QString start = roots.isEmpty() ? QDir::homePath() : roots.constLast();
+    const QString folder = QFileDialog::getExistingDirectory(
+        this, tr("Folder to scan for clones"), start);
+    if (folder.isEmpty())
+        return;
+    m_cloneNote.clear();
+    m_catalog->scanClones(folder);
+    updateStatus();
+    updateTray();
 }
 
 void MainWindow::showAndFocus()

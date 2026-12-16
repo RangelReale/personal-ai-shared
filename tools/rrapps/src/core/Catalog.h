@@ -2,6 +2,7 @@
 
 #include "AppEntry.h"
 #include "InstalledApps.h"
+#include "LocalClones.h"
 #include "Settings.h"
 
 #include <QDateTime>
@@ -48,6 +49,13 @@ public:
     void setInstalledName(const QString &id, const QString &name);
     QString installedName(const QString &id) const { return m_settings.installedNames.value(id); }
 
+    // Adds `root` (when not empty) to the folders scanned for git clones, and scans them all
+    // again off the UI thread; clonesScanned() follows, then changed().
+    void scanClones(const QString &root = {});
+    // Replaces the scanned folders and scans them again (or forgets every clone, for none).
+    void setCloneRoots(const QStringList &roots);
+    bool isScanningClones() const { return m_cloneScanner->isRunning(); }
+
     // Updates not notified yet; marks them notified.
     AppList takeNewUpdates();
 
@@ -56,16 +64,21 @@ public:
 
 signals:
     void refreshStarted();
+    void cloneScanStarted();
+    // `count`: the repositories found cloned; `errors`: folders that could not be read.
+    void clonesScanned(int count, const QStringList &errors);
     void iconChanged(const QString &id);
     void changed();
 
 private:
     void applyInstalled(AppList &apps, const QList<InstalledApp> &installed) const;
+    void applyClones(AppList &apps) const;
 
     Settings m_settings;
     GitHub *m_github;
     Discovery *m_discovery;
     IconCache *m_icons;
+    LocalClones::Scanner *m_cloneScanner;
     std::function<QString(const QString &)> m_tokens;
     Scanner m_scanner;
     AppList m_apps;

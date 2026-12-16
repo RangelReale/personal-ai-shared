@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QDesktopServices>
+#include <QDir>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -165,9 +166,16 @@ void AppRow::setEntry(const AppEntry &entry, const QString &iconPath)
         tags << tr("private");
     if (!entry.stage.isEmpty())
         tags << entry.stage.toHtmlEscaped();
+    if (!entry.clones.isEmpty())
+        tags << tr("cloned");
     for (const QString &tag : std::as_const(tags))
         name += QStringLiteral(" <span style='font-weight:normal; font-size:small'>· %1</span>").arg(tag);
     m_name->setText(name);
+    QStringList folders;
+    for (const QString &path : entry.clones)
+        folders << QDir::toNativeSeparators(path);
+    m_name->setToolTip(folders.isEmpty() ? QString()
+                                         : tr("Cloned in %1").arg(folders.join(QStringLiteral(", "))));
     QString source = entry.source();
     if (!entry.description.isEmpty())
         source += QStringLiteral(" — ") + entry.description;
@@ -358,6 +366,13 @@ void AppRow::contextMenuEvent(QContextMenuEvent *event)
 void AppRow::showMenu(const QPoint &globalPos)
 {
     QMenu menu(this);
+    fillMenu(&menu);
+    menu.exec(globalPos);
+}
+
+void AppRow::fillMenu(QMenu *menuPtr)
+{
+    QMenu &menu = *menuPtr;
     const QString id = m_entry.id();
     if (m_entry.asset && !m_busy && m_entry.status() == AppEntry::Status::Installed)
         menu.addAction(tr("Reinstall %1").arg(m_entry.manifest.version),
@@ -369,6 +384,22 @@ void AppRow::showMenu(const QPoint &globalPos)
                    [release] { QDesktopServices::openUrl(release); });
     const QUrl repo = m_entry.repoUrl;
     menu.addAction(tr("Open repository"), this, [repo] { QDesktopServices::openUrl(repo); });
+    // The local clone, in Explorer or Finder; one entry per folder when there are several.
+    if (m_entry.clones.size() == 1) {
+        const QUrl folder = QUrl::fromLocalFile(m_entry.clones.constFirst());
+        QAction *open = menu.addAction(tr("Open folder"), this,
+                                       [folder] { QDesktopServices::openUrl(folder); });
+        open->setData(m_entry.clones.constFirst());
+        open->setToolTip(QDir::toNativeSeparators(m_entry.clones.constFirst()));
+    } else if (m_entry.clones.size() > 1) {
+        QMenu *folders = menu.addMenu(tr("Open folder"));
+        for (const QString &path : std::as_const(m_entry.clones)) {
+            const QUrl folder = QUrl::fromLocalFile(path);
+            folders->addAction(QDir::toNativeSeparators(path), this,
+                               [folder] { QDesktopServices::openUrl(folder); })
+                ->setData(path);
+        }
+    }
     if (m_entry.asset) {
         const QUrl url = m_entry.asset->url;
         menu.addAction(tr("Copy download link"), this,
@@ -385,5 +416,4 @@ void AppRow::showMenu(const QPoint &globalPos)
         menu.addSeparator();
         menu.addAction(tr("Match installed app…"), this, [this, id] { emit matchRequested(id); });
     }
-    menu.exec(globalPos);
 }

@@ -8,6 +8,8 @@
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -15,6 +17,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
@@ -80,6 +83,37 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     m_archived->setChecked(s.includeArchived);
     gl->addWidget(m_archived);
     layout->addWidget(github);
+
+    // Local clones
+    auto *clones = new QGroupBox(tr("Local clones"), this);
+    auto *cl = new QVBoxLayout(clones);
+    auto *clonesHelp = new QLabel(
+        tr("rrapps looks in these folders and their subfolders for git clones of the listed "
+           "repositories, and offers Open folder on their rows."),
+        clones);
+    clonesHelp->setWordWrap(true);
+    cl->addWidget(clonesHelp);
+    m_cloneRoots = new QListWidget(clones);
+    m_cloneRoots->setMaximumHeight(90);
+    for (const QString &root : s.cloneRoots)
+        m_cloneRoots->addItem(QDir::toNativeSeparators(root));
+    cl->addWidget(m_cloneRoots);
+    auto *rootButtons = new QHBoxLayout;
+    auto *addRoot = new QPushButton(tr("Add folder…"), clones);
+    auto *removeRoot = new QPushButton(tr("Remove"), clones);
+    rootButtons->addWidget(addRoot);
+    rootButtons->addWidget(removeRoot);
+    rootButtons->addStretch(1);
+    cl->addLayout(rootButtons);
+    connect(addRoot, &QPushButton::clicked, this, [this] {
+        const QString folder = QFileDialog::getExistingDirectory(
+            this, tr("Folder to scan for clones"), QDir::homePath());
+        if (!folder.isEmpty()
+            && m_cloneRoots->findItems(QDir::toNativeSeparators(folder), Qt::MatchFixedString).isEmpty())
+            m_cloneRoots->addItem(QDir::toNativeSeparators(folder));
+    });
+    connect(removeRoot, &QPushButton::clicked, this, [this] { delete m_cloneRoots->currentItem(); });
+    layout->addWidget(clones);
 
     // Behaviour
     auto *behaviour = new QGroupBox(tr("Behaviour"), this);
@@ -202,6 +236,11 @@ void SettingsDialog::accept()
     s.notify = m_notify->isChecked();
     s.refreshMinutes = m_minutes->value();
     m_catalog->saveSettings();
+    QStringList roots;
+    for (int i = 0; i < m_cloneRoots->count(); ++i)
+        roots << QDir::fromNativeSeparators(m_cloneRoots->item(i)->text());
+    // Scans again when the folders changed; no folders forgets every clone.
+    m_catalog->setCloneRoots(roots);
 
     if (LoginItem::isSupported() && m_startAtSignIn->isChecked() != LoginItem::isEnabled()) {
         if (!LoginItem::setEnabled(m_startAtSignIn->isChecked(), &error))
