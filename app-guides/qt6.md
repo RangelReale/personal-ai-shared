@@ -1,8 +1,8 @@
 # Qt 6 desktop apps (Windows and macOS)
 
 Lessons from favdir and rrapps, on top of the `personal-rules:cpp` skill. Working code for each is
-in `tools/rrapps/src/ui/` (`Desktop*`, `TrayIcon*`, `Icons.cpp`, `MainWindow.cpp`, `AppRow.cpp`),
-and in favdir (`ItemCheckStyle`, `ActionRunner`, `GlobalHotkey_*`, the NSIS parts of
+in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`, `Icons.cpp`,
+`MainWindow.cpp`, `AppRow.cpp`), and in favdir (`ItemCheckStyle`, `ActionRunner`, `GlobalHotkey_*`, the NSIS parts of
 `CMakeLists.txt`). Recheck the workarounds marked *(Qt x.y)* after a Qt upgrade.
 
 ## Tray apps
