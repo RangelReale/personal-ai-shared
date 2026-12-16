@@ -28,6 +28,16 @@ and which is the latest, and installs or upgrades one with a click. It runs on W
   check**, with its latest release's version and the platforms its files are for (an `.apk` is
   Android), and no install button. Every row from such a repository shows its stage (early,
   established) after the name.
+- **Local clones**: **Scan Folder for Clones…** (the File menu on macOS, the tray menu everywhere)
+  asks for a folder, such as `<your projects folder>`, and looks in it and its subfolders (six
+  levels down) for git clones of the listed repositories: a folder with a `.git` folder whose
+  `origin` is `github.com/<owner>/<repo>` (https, ssh, or an ssh host alias such as
+  `github.com-work`) for an owner in Settings. It runs in the background, does not enter a
+  clone, a link, a hidden folder, or `node_modules`, `build`, `target`, `dist` and the like, and
+  runs no git. A cloned repository's rows say *cloned* (the tooltip has the folders), and their
+  **…** menu has **Open folder**. rrapps remembers the folders and scans them again at start,
+  from **Rescan Clone Folders**, and when Settings > Local clones or the owners change; removing
+  every folder there forgets every clone.
 - **Each row** shows one version and a coloured line under it: *✓ Up to date*, *Update
   available* (with the installed and the new version), *Not installed*, or what the release is
   for, with the release's age.
