@@ -11,6 +11,15 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
   taskbar is still starting; retry every 2 s for a minute before falling back to a plain window.
 - **macOS: use a native `NSStatusItem`**, not `QSystemTrayIcon`, which aborts when clicked on
   macOS 27 *(Qt 6.8 to 6.10; fixed in 6.12)*. Build its menu from the same `QMenu`.
+- **One instance per user, plus a test mode.** Lock with a `QLocalServer` named from a hash of the
+  home path; a second start asks the first to show its window and exits. Give the app a test
+  mode from the start: `--data <folder>` (and environment variables for the settings file and
+  cache folder) keeps settings, cache and downloads in the folder, and adds that folder to the
+  lock's name, so a test copy (and an agent trying a change) runs beside the installed one.
+  Without it, the installed copy swallows every trial run. Leave the lock's name unchanged when
+  the mode is off, show the folder in the title and tray, and keep the test copy off machine-wide
+  state such as the login item; secrets in the credential store stay shared, so say so. See
+  rrapps' `TestMode` (`src/core/Settings.*`) and mirantepages' lock per web data folder.
 - **Toggle on a tray click by what the user sees:** visible, not minimised, and on the current
   virtual desktop. Not `isActiveWindow()`: clicking the tray deactivates the window first, so it
   would never hide.
