@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds, tests, signs and notarises the macOS disk image on this Mac, then staples the
 # notarisation ticket to it. With --upload, it also attaches the disk image to the GitHub release
-# tagged rrapps/v<version>, replacing the ad hoc signed one from the release workflow.
+# tagged rrapps/v<version>, replacing the one the release workflow attached.
 #
 #   sh tools/rrapps/scripts/release-macos.sh <version> [--upload]
 #
@@ -64,6 +64,9 @@ fi
 
 # Qt comes from cpp/'s setup, into $QT_ROOT or cpp/.qt/ where the presets look.
 sh "$ROOT/../../cpp/scripts/setup.sh"
+
+# The presets are in the tool's folder; the release workflow starts this script at the root.
+cd "$ROOT"
 
 # A separate build folder, so the Developer ID setting does not reach everyday builds.
 cmake --preset macos -B "$BUILD" \
