@@ -19,6 +19,8 @@ struct Settings {
     bool notify = true;            // a tray notification for each new version, once
     QMap<QString, QString> installedNames;  // AppEntry::id() -> installed app name to match
     QStringList notified;          // "<id>@<version>" already notified
+    QStringList cloneRoots;        // folders scanned for git clones, scanned again on a rescan
+    QMap<QString, QStringList> clones;  // "owner/repo" (lower case) -> folders it is cloned in
 
     // RRAPPS_SETTINGS_FILE points at an .ini file instead, for trial runs and tests.
     static std::unique_ptr<QSettings> open();

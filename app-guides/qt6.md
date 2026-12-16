@@ -97,6 +97,9 @@ The default Qt window looks like Windows on a Mac. To make it look native:
   `Info.plist` take seconds on an old machine. `QtConcurrent::run` with a `QFutureWatcher` that is
   a child of the receiver (if it goes first, the result is dropped); let tests inject a
   synchronous version.
+- **Long work that must stop on demand** (walking folders): `QThread::create` with a lambda and a
+  shared `std::atomic_bool` to cancel, reporting back on `QThread::finished` (rrapps
+  `LocalClones::Scanner`). It needs only Qt Core; the owner's destructor sets the flag and waits.
 
 ## Strings and shortcuts
 

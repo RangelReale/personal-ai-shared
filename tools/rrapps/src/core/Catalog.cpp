@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QFutureWatcher>
 #include <QtConcurrent>
+#include <QDir>
+#include <QFileInfo>
 
 #include <algorithm>
 
@@ -21,6 +23,7 @@ Catalog::Catalog(QNetworkAccessManager *network, Scanner scanner, QObject *paren
                                 ? QString()
                                 : qEnvironmentVariable("RRAPPS_CACHE_DIR") + QStringLiteral("/icons"),
                             this))
+    , m_cloneScanner(new LocalClones::Scanner(this))
     // Not moved: m_background reads `scanner` after.
     , m_scanner(scanner ? scanner : Scanner(&InstalledApps::scan))
     , m_background(!scanner)
@@ -33,6 +36,7 @@ Catalog::Catalog(QNetworkAccessManager *network, Scanner scanner, QObject *paren
                 scanInstalled([this, apps, errors](const QList<InstalledApp> &installed) {
                     AppList found = apps;
                     applyInstalled(found, installed);
+                    applyClones(found);
                     m_apps = found;
                     m_errors = errors;
                     m_lastRefresh = QDateTime::currentDateTime();
@@ -42,6 +46,14 @@ Catalog::Catalog(QNetworkAccessManager *network, Scanner scanner, QObject *paren
                 });
             });
     connect(m_icons, &IconCache::iconChanged, this, &Catalog::iconChanged);
+    connect(m_cloneScanner, &LocalClones::Scanner::finished, this,
+            [this](const LocalClones::Map &clones, const QStringList &errors) {
+                m_settings.clones = clones;
+                saveSettings();
+                applyClones(m_apps);
+                emit clonesScanned(int(clones.size()), errors);
+                emit changed();
+            });
 }
 
 void Catalog::saveSettings()
@@ -139,6 +151,37 @@ void Catalog::setInstalledName(const QString &id, const QString &name)
     });
 }
 
+void Catalog::scanClones(const QString &root)
+{
+    if (!root.isEmpty()) {
+        const QString clean = QDir::cleanPath(QFileInfo(root).absoluteFilePath());
+        if (!m_settings.cloneRoots.contains(clean, Qt::CaseInsensitive)) {
+            m_settings.cloneRoots.append(clean);
+            saveSettings();
+        }
+    }
+    if (m_cloneScanner->isRunning() || m_settings.cloneRoots.isEmpty())
+        return;
+    emit cloneScanStarted();
+    m_cloneScanner->start(m_settings.cloneRoots, m_settings.owners);
+}
+
+void Catalog::setCloneRoots(const QStringList &roots)
+{
+    if (roots == m_settings.cloneRoots)
+        return;
+    m_settings.cloneRoots = roots;
+    if (roots.isEmpty()) {
+        m_settings.clones.clear();
+        saveSettings();
+        applyClones(m_apps);
+        emit changed();
+        return;
+    }
+    saveSettings();
+    scanClones();
+}
+
 AppList Catalog::takeNewUpdates()
 {
     AppList fresh;
@@ -161,6 +204,7 @@ void Catalog::setApps(const AppList &apps)
     scanInstalled([this, apps](const QList<InstalledApp> &installed) {
         m_apps = apps;
         applyInstalled(m_apps, installed);
+        applyClones(m_apps);
         m_lastRefresh = QDateTime::currentDateTime();
         emit changed();
     });
@@ -183,5 +227,17 @@ void Catalog::applyInstalled(AppList &apps, const QList<InstalledApp> &installed
         else
             names << app.name << app.repo;
         app.installedVersion = InstalledApps::findVersion(installed, names);
+    }
+}
+
+void Catalog::applyClones(AppList &apps) const
+{
+    for (AppEntry &app : apps) {
+        app.clones.clear();
+        // A folder moved or deleted since the scan is not offered.
+        for (const QString &path : m_settings.clones.value(LocalClones::key(app.owner, app.repo))) {
+            if (QFileInfo(path + QStringLiteral("/.git")).isDir())
+                app.clones.append(path);
+        }
     }
 }

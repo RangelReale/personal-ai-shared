@@ -37,6 +37,7 @@ struct AppEntry {
     QString stage;             // personal-rules stage (early, established); empty without the file
     bool updateCheck = true;   // false: a project without update.json, whose manifest only holds
                                // the latest release's version, date, page and files by platform
+    QStringList clones;        // folders on this computer holding a git clone of the repository
 
     // owner/repo, plus #stream for a prefixed stream. Stable across refreshes.
     QString id() const;

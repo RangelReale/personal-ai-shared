@@ -38,6 +38,8 @@ int main(int argc, char *argv[])
     });
 
     catalog.refresh();
+    // Clones made or moved since the last start; nothing without a scanned folder.
+    catalog.scanClones();
 
     // Starting at sign-in keeps rrapps in the tray. Windows passes --hidden; macOS passes no
     // arguments, so LoginItem reads it from the launch event.
