@@ -1,0 +1,42 @@
+#pragma once
+
+#include <shared/update_check.h>
+
+#include <QList>
+#include <QString>
+#include <QUrl>
+
+#include <optional>
+
+// One app that rrapps lists: the newest release of one release stream of a repository that
+// carries update.json. A repository has one stream for its vX.Y.Z tags, and one more for each
+// prefix of <prefix>/vX.Y.Z tags (the tools in personal-ai-shared release as rrapps/vX.Y.Z).
+struct AppEntry {
+    enum class Status {
+        UpdateAvailable,  // installed, and the release is newer
+        NotInstalled,     // no installed copy found
+        Installed,        // installed and not older than the release (or its version unknown)
+        NoAsset,          // the release has no download for this platform
+    };
+
+    QString owner;
+    QString repo;
+    QString stream;  // the tag prefix without its slash; empty for plain vX.Y.Z tags
+    QString name;    // shown name: the stream, else the downloads' common prefix, else the repo
+    QString description;
+    bool isPrivate = false;
+    QUrl repoUrl;
+    QString defaultBranch;
+    QString tag;
+    shared::update_check::Manifest manifest;
+    std::optional<shared::update_check::Asset> asset;  // the download for this platform
+    QString installedVersion;  // empty: not installed, or not found
+
+    // owner/repo, plus #stream for a prefixed stream. Stable across refreshes.
+    QString id() const;
+    Status status() const;
+    // owner/repo, plus the stream when there is one.
+    QString source() const;
+};
+
+using AppList = QList<AppEntry>;
