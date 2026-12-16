@@ -1,0 +1,104 @@
+# Common tasks for rrapps, run from tools/rrapps/. Install go-task from https://taskfile.dev and run `task --list`.
+# Each task uses the preset for the current platform: `windows` or `macos`.
+
+version: '3'
+
+vars:
+  PRESET: '{{if eq OS "windows"}}windows{{else}}macos{{end}}'
+  CONFIG: Release
+  BUILD_DIR: build/{{.PRESET}}
+  BIN_DIR: '{{.BUILD_DIR}}/bin/{{.CONFIG}}'
+  EXE: '{{if eq OS "windows"}}.exe{{end}}'
+  APP: '{{if eq OS "windows"}}{{.BIN_DIR}}/rrapps.exe{{else}}{{.BIN_DIR}}/rrapps.app/Contents/MacOS/rrapps{{end}}'
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  setup:
+    desc: Download the prebuilt Qt into $QT_ROOT or cpp/.qt/ (needs uv)
+    cmds:
+      - cmd: powershell -NoProfile -ExecutionPolicy Bypass -File ../../cpp/scripts/setup.ps1
+        platforms: [windows]
+      - cmd: sh ../../cpp/scripts/setup.sh
+        platforms: [darwin]
+
+  configure:
+    desc: Configure the build folder with the platform preset
+    deps: [setup]
+    cmds:
+      - cmake --preset {{.PRESET}}
+    status:
+      - test -f {{.BUILD_DIR}}/CMakeCache.txt
+
+  build:
+    desc: Build the Release configuration
+    deps: [configure]
+    cmds:
+      - cmake --build --preset {{.PRESET}}
+
+  build-debug:
+    desc: Build the Debug configuration
+    deps: [configure]
+    cmds:
+      - cmake --build --preset {{.PRESET}}-debug
+
+  test:
+    desc: Build and run the tests through CTest
+    deps: [build]
+    cmds:
+      - ctest --preset {{.PRESET}}
+
+  run:
+    desc: Build and start rrapps with scratch settings and cache in the build folder
+    deps: [build]
+    env:
+      RRAPPS_SETTINGS_FILE: '{{.ROOT_DIR}}/{{.BUILD_DIR}}/scratch-settings.ini'
+      RRAPPS_CACHE_DIR: '{{.ROOT_DIR}}/{{.BUILD_DIR}}/scratch-cache'
+    cmds:
+      - '"{{.APP}}"'
+
+  install:
+    desc: Copy the app and its Qt runtime into dist/
+    deps: [build]
+    cmds:
+      - cmake --install {{.BUILD_DIR}} --config {{.CONFIG}} --prefix "{{.ROOT_DIR}}/dist"
+
+  package:
+    desc: Make the Windows setup or the macOS disk image with CPack
+    deps: [build]
+    dir: '{{.BUILD_DIR}}'
+    cmds:
+      - cpack -C {{.CONFIG}}
+
+  release-macos:
+    desc: 'Make the notarised macOS disk image (task release-macos -- <version> [--upload])'
+    platforms: [darwin]
+    cmds:
+      - sh scripts/release-macos.sh {{.CLI_ARGS}}
+
+  icons:
+    desc: Regenerate resources/rrapps.ico, rrapps.icns and rrapps-256.png from src/ui/Icons.cpp
+    # Builds rrapps too: its post-build step puts the Qt runtime in the same folder.
+    deps: [build]
+    cmds:
+      - cmake --build --preset {{.PRESET}} --target make_icons
+      - '"{{.BIN_DIR}}/make_icons{{.EXE}}" resources'
+
+  screenshot:
+    desc: Refresh from GitHub with scratch settings and write docs/screenshot.png (or -macos.png)
+    env:
+      RRAPPS_SETTINGS_FILE: '{{.ROOT_DIR}}/{{.BUILD_DIR}}/scratch-settings.ini'
+      RRAPPS_CACHE_DIR: '{{.ROOT_DIR}}/{{.BUILD_DIR}}/scratch-cache'
+    # Builds rrapps too: its post-build step puts the Qt runtime in the same folder.
+    deps: [build]
+    cmds:
+      - cmake --build --preset {{.PRESET}} --target make_screenshot
+      - '"{{.BIN_DIR}}/make_screenshot{{.EXE}}" docs/{{if eq OS "windows"}}screenshot.png{{else}}screenshot-macos.png{{end}}'
+
+  clean:
+    desc: Delete the build folder of the platform preset and dist/
+    cmds:
+      - cmake -E rm -rf {{.BUILD_DIR}} dist

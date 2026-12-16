@@ -1,0 +1,436 @@
+#include "MainWindow.h"
+
+#include "AppRow.h"
+#include "Icons.h"
+#include "Installer.h"
+#include "SettingsDialog.h"
+#include "TrayIcon.h"
+#include "core/Catalog.h"
+#include "core/IconCache.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QVBoxLayout>
+
+namespace {
+
+// Installed versions are read from the registry or the Info.plist files: cheap enough to
+// redo every minute, so an install finished by hand shows up without a network refresh.
+constexpr int InstalledScanMs = 60 * 1000;
+constexpr int MaxTrayUpdates = 10;
+
+// "1 app", "3 apps": rrapps ships no translations, so %n plurals would show "app(s)".
+QString count(qsizetype n, const QString &one, const QString &many)
+{
+    return (n == 1 ? one : many).arg(n);
+}
+
+} // namespace
+
+MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
+    : QMainWindow(parent)
+    , m_catalog(catalog)
+    , m_installer(installer)
+{
+    setWindowTitle(QStringLiteral("rrapps"));
+    resize(720, 640);
+
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(10, 10, 10, 6);
+
+    auto *bar = new QHBoxLayout;
+    m_filter = new QLineEdit(central);
+    m_filter->setPlaceholderText(tr("Filter by name or repository"));
+    m_filter->setClearButtonEnabled(true);
+    m_refresh = new QPushButton(tr("Refresh"), central);
+    m_refresh->setToolTip(tr("Look for new releases now (F5)"));
+    auto *settings = new QPushButton(tr("Settings…"), central);
+    bar->addWidget(m_filter, 1);
+    bar->addWidget(m_refresh);
+    bar->addWidget(settings);
+    layout->addLayout(bar);
+
+    auto *scroll = new QScrollArea(central);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    m_list = new QWidget(scroll);
+    m_listLayout = new QVBoxLayout(m_list);
+    m_listLayout->setContentsMargins(0, 0, 0, 0);
+    m_listLayout->setSpacing(4);
+    m_listLayout->addStretch(1);
+    scroll->setWidget(m_list);
+    layout->addWidget(scroll, 1);
+
+    m_status = new QLabel(central);
+    m_status->setTextFormat(Qt::RichText);
+    m_status->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+    layout->addWidget(m_status);
+    setCentralWidget(central);
+
+    connect(m_filter, &QLineEdit::textChanged, this, &MainWindow::applyFilter);
+    connect(m_refresh, &QPushButton::clicked, m_catalog, &Catalog::refresh);
+    connect(settings, &QPushButton::clicked, this, &MainWindow::openSettings);
+    connect(m_status, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (link == QLatin1String("settings"))
+            openSettings();
+        else if (link == QLatin1String("errors"))
+            QMessageBox::information(this, tr("Problems"),
+                                     m_catalog->errors().join(QLatin1Char('\n')));
+    });
+
+    connect(m_catalog, &Catalog::refreshStarted, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::changed, this, [this] {
+        rebuild();
+        notifyNewUpdates();
+    });
+    connect(m_catalog, &Catalog::iconChanged, this, [this](const QString &id) {
+        if (AppRow *row = m_rows.value(id))
+            row->setIconPath(m_catalog->icons()->iconPath(id));
+    });
+
+    connect(m_installer, &Installer::busyChanged, this, [this](const QString &id, bool busy) {
+        if (AppRow *row = m_rows.value(id))
+            row->setBusy(busy);
+    });
+    connect(m_installer, &Installer::progress, this,
+            [this](const QString &id, qint64 received, qint64 total) {
+                if (AppRow *row = m_rows.value(id))
+                    row->setProgress(received, total);
+            });
+    connect(m_installer, &Installer::failed, this, [this](const QString &id, const QString &error) {
+        m_messages.insert(id, {tr("Could not install: %1").arg(error), true});
+        if (AppRow *row = m_rows.value(id))
+            row->setMessage(m_messages.value(id).first, true);
+        if (isHidden() && m_tray)
+            m_tray->showMessage(QStringLiteral("rrapps"), tr("Could not install: %1").arg(error));
+    });
+    connect(m_installer, &Installer::launched, this, [this](const QString &id, const QString &) {
+        m_messages.insert(id, {tr("The installer is open; finish it there."), false});
+        if (AppRow *row = m_rows.value(id))
+            row->setMessage(m_messages.value(id).first, false);
+    });
+
+    m_trayMenu = new QMenu(this);
+    if (TrayIcon::isAvailable()) {
+        m_tray = new TrayIcon(Icons::trayIcon(), QStringLiteral("rrapps"), m_trayMenu, this);
+        connect(m_tray, &TrayIcon::triggered, this, &MainWindow::toggleVisible);
+        connect(m_tray, &TrayIcon::messageClicked, this, &MainWindow::showAndFocus);
+    }
+
+    m_refreshTimer = new QTimer(this);
+    connect(m_refreshTimer, &QTimer::timeout, m_catalog, &Catalog::refresh);
+    restartTimer();
+    m_installedTimer = new QTimer(this);
+    m_installedTimer->setInterval(InstalledScanMs);
+    connect(m_installedTimer, &QTimer::timeout, m_catalog, &Catalog::rescanInstalled);
+    m_installedTimer->start();
+
+    rebuild();
+}
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::restartTimer()
+{
+    m_refreshTimer->start(m_catalog->settings().refreshMinutes * 60 * 1000);
+}
+
+void MainWindow::rebuild()
+{
+    using S = AppEntry::Status;
+    for (QWidget *header : std::as_const(m_headers))
+        delete header;
+    m_headers.clear();
+
+    QHash<QString, QPointer<AppRow>> old = m_rows;
+    m_rows.clear();
+    // Rows that stay are inserted again in their new order.
+    for (const QPointer<AppRow> &row : std::as_const(old))
+        m_listLayout->removeWidget(row);
+
+    struct Section {
+        QString title;
+        QList<S> statuses;
+    };
+    const Section sections[] = {
+        {tr("Updates"), {S::UpdateAvailable}},
+        {tr("Installed"), {S::Installed}},
+        {tr("Not installed"), {S::NotInstalled}},
+        {tr("Not for this computer"), {S::NoAsset}},
+    };
+
+    int index = 0;
+    for (const Section &section : sections) {
+        QList<const AppEntry *> entries;
+        for (const AppEntry &app : m_catalog->apps()) {
+            if (section.statuses.contains(app.status()))
+                entries.append(&app);
+        }
+        if (entries.isEmpty())
+            continue;
+        auto *header = new QLabel(QStringLiteral("%1 (%2)").arg(section.title).arg(entries.size()),
+                                  m_list);
+        QFont font = header->font();
+        font.setBold(true);
+        header->setFont(font);
+        header->setContentsMargins(2, index == 0 ? 0 : 10, 0, 2);
+        header->setProperty("rrappsSection", section.title);
+        m_listLayout->insertWidget(index++, header);
+        m_headers.append(header);
+        for (const AppEntry *app : entries) {
+            const QString id = app->id();
+            AppRow *row = old.take(id);
+            if (!row) {
+                row = new AppRow(m_list);
+                connect(row, &AppRow::installRequested, this, &MainWindow::install);
+                connect(row, &AppRow::cancelRequested, m_installer, &Installer::cancel);
+                connect(row, &AppRow::notesRequested, this, &MainWindow::showNotes);
+                connect(row, &AppRow::matchRequested, this, &MainWindow::matchInstalled);
+            }
+            row->setEntry(*app, m_catalog->icons()->iconPath(id));
+            row->setBusy(m_installer->isBusy(id));
+            const auto message = m_messages.value(id);
+            row->setMessage(message.first, message.second);
+            m_listLayout->insertWidget(index++, row);
+            m_rows.insert(id, row);
+        }
+    }
+    for (const QPointer<AppRow> &row : std::as_const(old))
+        delete row.data();
+
+    applyFilter();
+    updateStatus();
+    updateTray();
+}
+
+void MainWindow::applyFilter()
+{
+    const QStringList words = m_filter->text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QPointer<AppRow> &row : std::as_const(m_rows)) {
+        const QString text = row->filterText();
+        bool match = true;
+        for (const QString &word : words)
+            match = match && text.contains(word, Qt::CaseInsensitive);
+        row->setVisible(match);
+    }
+    // A section header hides with all its rows.
+    for (int i = 0; i < m_listLayout->count(); ++i) {
+        QWidget *w = m_listLayout->itemAt(i)->widget();
+        if (!w || !m_headers.contains(w))
+            continue;
+        bool any = false;
+        for (int j = i + 1; j < m_listLayout->count(); ++j) {
+            QWidget *next = m_listLayout->itemAt(j)->widget();
+            if (!next || m_headers.contains(next))
+                break;
+            any = any || !next->isHidden();
+        }
+        w->setVisible(any);
+    }
+}
+
+void MainWindow::updateStatus()
+{
+    m_refresh->setEnabled(!m_catalog->isRefreshing());
+    if (m_catalog->isRefreshing()) {
+        m_status->setText(tr("Looking for releases…"));
+        return;
+    }
+    QStringList parts;
+    if (m_catalog->lastRefresh().isValid()) {
+        parts << count(m_catalog->apps().size(), tr("%1 app"), tr("%1 apps"))
+              << tr("checked at %1").arg(QLocale().toString(m_catalog->lastRefresh().time(),
+                                                            QLocale::ShortFormat));
+    }
+    const QStringList errors = m_catalog->errors();
+    const bool noToken = std::any_of(errors.cbegin(), errors.cend(), [](const QString &e) {
+        return e.contains(QLatin1String("no GitHub token"))
+               || e.contains(QLatin1String("refused the token"));
+    });
+    if (noToken)
+        parts << tr("<a href='settings'>add a GitHub token in Settings</a>");
+    else if (!errors.isEmpty())
+        parts << count(errors.size(), tr("<a href='errors'>%1 problem</a>"),
+                       tr("<a href='errors'>%1 problems</a>"));
+    m_status->setText(parts.join(QStringLiteral(" · ")));
+}
+
+void MainWindow::updateTray()
+{
+    const int count = m_catalog->updateCount();
+    m_trayMenu->clear();
+    m_trayMenu->addAction(tr("Open rrapps"), this, &MainWindow::showAndFocus);
+    m_trayMenu->addAction(tr("Refresh"), m_catalog, &Catalog::refresh);
+    int shown = 0;
+    for (const AppEntry &app : m_catalog->apps()) {
+        if (app.status() != AppEntry::Status::UpdateAvailable)
+            continue;
+        if (shown++ == 0)
+            m_trayMenu->addSeparator();
+        if (shown > MaxTrayUpdates)
+            break;
+        const QString id = app.id();
+        QAction *action = m_trayMenu->addAction(
+            tr("Upgrade %1 to %2").arg(app.name, app.manifest.version), this,
+            [this, id] { install(id); });
+        action->setEnabled(!m_installer->isBusy(id));
+    }
+    m_trayMenu->addSeparator();
+    m_trayMenu->addAction(tr("Settings…"), this, &MainWindow::openSettings);
+    m_trayMenu->addAction(tr("Quit"), qApp, &QApplication::quit);
+    if (m_tray) {
+        m_tray->setIcon(Icons::trayIcon(count > 0));
+        m_tray->setToolTip(count > 0 ? ::count(count, tr("rrapps: %1 update"), tr("rrapps: %1 updates"))
+                                     : QStringLiteral("rrapps"));
+    }
+}
+
+void MainWindow::notifyNewUpdates()
+{
+    const AppList fresh = m_catalog->takeNewUpdates();
+    if (fresh.isEmpty() || !m_tray || !m_catalog->settings().notify)
+        return;
+    QStringList lines;
+    for (const AppEntry &app : fresh)
+        lines << QStringLiteral("%1 %2").arg(app.name, app.manifest.version);
+    m_tray->showMessage(count(fresh.size(), tr("%1 update available"), tr("%1 updates available")),
+                        lines.join(QStringLiteral(", ")));
+}
+
+void MainWindow::install(const QString &id)
+{
+    const AppEntry *app = m_catalog->find(id);
+    if (!app)
+        return;
+    m_messages.remove(id);
+    m_installer->install(*app);
+}
+
+void MainWindow::showNotes(const QString &id)
+{
+    const AppEntry *app = m_catalog->find(id);
+    if (!app)
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("%1 %2").arg(app->name, app->manifest.version));
+    dialog.resize(560, 480);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *browser = new QTextBrowser(&dialog);
+    browser->setOpenExternalLinks(true);
+    if (app->manifest.notes.isEmpty())
+        browser->setMarkdown(tr("No notes in update.json. See the [release page](%1).")
+                                 .arg(app->manifest.url.toString()));
+    else
+        browser->setMarkdown(app->manifest.notes);
+    layout->addWidget(browser);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.exec();
+}
+
+void MainWindow::matchInstalled(const QString &id)
+{
+    const AppEntry *app = m_catalog->find(id);
+    if (!app)
+        return;
+    bool ok = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Match installed app"),
+        tr("The name %1 is installed under (as in Apps > Installed apps on Windows, or the .app "
+           "name on macOS). Leave empty to match %2 or %3:")
+            .arg(app->name, app->name, app->repo),
+        QLineEdit::Normal, m_catalog->installedName(id), &ok);
+    if (ok)
+        m_catalog->setInstalledName(id, name);
+}
+
+void MainWindow::openSettings()
+{
+    SettingsDialog dialog(m_catalog, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    restartTimer();
+    m_catalog->refresh();
+}
+
+void MainWindow::showAndFocus()
+{
+    if (m_tray)
+        m_tray->setDockIconVisible(true);
+    show();
+    setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    raise();
+    activateWindow();
+    m_catalog->rescanInstalled();
+}
+
+void MainWindow::toggleVisible()
+{
+    if (isVisible() && isActiveWindow())
+        close();
+    else
+        showAndFocus();
+}
+
+void MainWindow::hideToTray()
+{
+    hide();
+    if (m_tray)
+        m_tray->setDockIconVisible(false);
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    // Without a tray there is no way back to a hidden window: quit instead.
+    if (!m_tray) {
+        QMainWindow::closeEvent(event);
+        return;
+    }
+    event->ignore();
+    hideToTray();
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    if (event->type() == QEvent::ActivationChange && isActiveWindow())
+        m_catalog->rescanInstalled();
+    QMainWindow::changeEvent(event);
+}
+
+void MainWindow::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Escape) {
+        if (!m_filter->text().isEmpty())
+            m_filter->clear();
+        else
+            close();
+        return;
+    }
+    if (event->key() == Qt::Key_F5) {
+        m_catalog->refresh();
+        return;
+    }
+    // Typing anywhere goes to the filter.
+    if (!event->text().isEmpty() && event->text().at(0).isPrint() && !m_filter->hasFocus()) {
+        m_filter->setFocus();
+        m_filter->insert(event->text());
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
+}

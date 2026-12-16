@@ -1,7 +1,8 @@
 # personal-ai-shared
 
 A library of unrelated shared modules, one folder per language (`rust/`, `go/`, `cpp/`,
-`android/`, `dart/`) and cross-language contracts in `spec/`. `README.md` is for people who use the
+`android/`, `dart/`) and cross-language contracts in `spec/`, plus standalone tools in `tools/`
+(see `tools/README.md`). `README.md` is for people who use the
 modules: layout, how each language consumes them, versions, and what goes in.
 
 The `personal-rules` plugin supplies the general rules (worktrees, commits, merging by stage,
@@ -23,6 +24,9 @@ Check every language a change touches. Load the `personal-rules` skill for that 
   `dart format --set-exit-if-changed lib test`, `dart analyze`, `dart test`.
 - `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug` (JDK 21). With no modules yet,
   `./gradlew help` checks the build.
+- `tools/<tool>/`: the tool's own commands, in its `README.md` (a Qt tool: `cmake --preset
+  <windows|macos> && cmake --build --preset <p> -j 4 && ctest --preset <p>`, Qt from
+  `cpp/scripts/setup.*`).
 
 ## Rules
 
@@ -52,6 +56,9 @@ Check every language a change touches. Load the `personal-rules` skill for that 
   `go/<module>/vX.Y.Z` for each Go module. Do not add a version anywhere else.
 - Changelog fragments start with the module name: `- update-check: ...` (`- repo: ...` for the
   whole repository).
+- Tools (`tools/<tool>/`) follow `tools/README.md`: self-contained, own version from
+  `<tool>/vX.Y.Z` tags, own `changelog.d/` and `CHANGELOG.md`, own `tool-<tool>.yml` release; their
+  changes never touch the library version or the root `changelog.d/`.
 - Swift/iOS: `Package.swift` at the root and `swift/`, one target and product per module, only
   when an iOS app needs one.
 - CI: none at stage `early`. When added, it is `custom: [ci]` with one job per language folder,
