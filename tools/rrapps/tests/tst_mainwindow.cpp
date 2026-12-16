@@ -47,6 +47,22 @@ private:
         return e;
     }
 
+    // An app whose release has downloads only for `keys` (android, ios...).
+    AppEntry otherPlatform(const QString &repo, const QStringList &keys)
+    {
+        AppEntry e;
+        e.owner = "o";
+        e.repo = repo;
+        e.name = repo;
+        e.tag = "v2.0.0";
+        e.manifest.version = "2.0.0";
+        e.manifest.url = QUrl("https://github.com/o/" + repo + "/releases/tag/v2.0.0");
+        for (const QString &key : keys)
+            e.manifest.assets[key] = uc::Asset{key, repo + "-2.0.0-" + key,
+                                               QUrl("https://example.test/" + key), 1, {}};
+        return e;
+    }
+
 private slots:
     void initTestCase()
     {
@@ -110,6 +126,42 @@ private slots:
         installer.install(*catalog.find("o/favdir"));
         QVERIFY(done.wait(10000));
         QCOMPARE(launched.size(), 1);
+    }
+
+    void otherPlatformsAreListedOnly()
+    {
+        Catalog catalog(&m_network, [] { return QList<InstalledApp>{}; });
+        Installer installer(&catalog, &m_network);
+        installer.setLauncher([](const QString &) { return true; });
+        MainWindow window(&catalog, &installer);
+        catalog.setApps({otherPlatform("phoneapp", {"android"}),
+                         otherPlatform("mobile", {"ios", "android"})});
+
+        AppRow *phone = window.row("o/phoneapp");
+        QVERIFY(phone);
+        QVERIFY(phone->actionButton()->isHidden());
+        QStringList texts;
+        for (QLabel *label : phone->findChildren<QLabel *>())
+            texts << label->text();
+        QVERIFY2(texts.contains("For Android"), qPrintable(texts.join(" | ")));
+        texts.clear();
+        for (QLabel *label : window.row("o/mobile")->findChildren<QLabel *>())
+            texts << label->text();
+        QVERIFY2(texts.contains("For Android, iOS"), qPrintable(texts.join(" | ")));
+
+        // Never offered as an upgrade, in the list or the tray.
+        QCOMPARE(catalog.updateCount(), 0);
+        for (QAction *a : window.trayMenu()->actions())
+            QVERIFY(!a->text().startsWith("Upgrade"));
+        bool section = false;
+        for (QLabel *label : window.findChildren<QLabel *>())
+            section = section || label->text() == "Other platforms (2)";
+        QVERIFY(section);
+
+        // Even asked directly, the installer has nothing to download.
+        QSignalSpy busy(&installer, &Installer::busyChanged);
+        installer.install(*catalog.find("o/phoneapp"));
+        QCOMPARE(busy.count(), 0);
     }
 
     void tamperedDownloadIsNotOpened()

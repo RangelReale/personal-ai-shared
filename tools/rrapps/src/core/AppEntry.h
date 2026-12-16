@@ -16,7 +16,7 @@ struct AppEntry {
         UpdateAvailable,  // installed, and the release is newer
         NotInstalled,     // no installed copy found
         Installed,        // installed and not older than the release (or its version unknown)
-        NoAsset,          // the release has no download for this platform
+        NoAsset,          // no download for this computer (an Android-only app, say): listed only
     };
 
     QString owner;
@@ -37,6 +37,9 @@ struct AppEntry {
     Status status() const;
     // owner/repo, plus the stream when there is one.
     QString source() const;
+    // The platforms the release has downloads for, from its asset keys, in a fixed order:
+    // Windows, macOS, Linux, Android, iOS, then any other key as it is.
+    QStringList platforms() const;
 };
 
 using AppList = QList<AppEntry>;

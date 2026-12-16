@@ -171,7 +171,7 @@ void MainWindow::rebuild()
         {tr("Updates"), {S::UpdateAvailable}},
         {tr("Installed"), {S::Installed}},
         {tr("Not installed"), {S::NotInstalled}},
-        {tr("Not for this computer"), {S::NoAsset}},
+        {tr("Other platforms"), {S::NoAsset}},
     };
 
     int index = 0;
