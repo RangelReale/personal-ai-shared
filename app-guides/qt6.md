@@ -2,7 +2,8 @@
 
 Lessons from favdir and rrapps, on top of the `personal-rules:cpp` skill. Working code for each is
 in `tools/rrapps/src/ui/` (`Desktop*`, `TrayIcon*`, `Icons.cpp`, `MainWindow.cpp`, `AppRow.cpp`),
-and in favdir (`ItemCheckStyle`). Recheck the workarounds marked *(Qt x.y)* after a Qt upgrade.
+and in favdir (`ItemCheckStyle`, `ActionRunner`, `GlobalHotkey_*`, the NSIS parts of
+`CMakeLists.txt`). Recheck the workarounds marked *(Qt x.y)* after a Qt upgrade.
 
 ## Tray apps
 
@@ -20,6 +21,14 @@ and in favdir (`ItemCheckStyle`). Recheck the workarounds marked *(Qt x.y)* afte
   the tray menu while hidden.
 - **macOS Dock click:** handle the reopen Apple event (`kAEReopenApplication`), not
   `ApplicationActive`, which launching also sends.
+- **Processes the app starts (Windows)** inherit its environment from sign-in, which goes stale when
+  the user changes `PATH` later. Build a fresh one for each launch with `CreateEnvironmentBlock`
+  (the user's token, not inheriting), which reads the registry as a new sign-in would, and look a
+  bare command up on that `PATH`.
+- **Global hotkeys:** macOS 15 refuses a hotkey made only of Option and Shift; default to
+  Control+Option there. Report a refused or taken hotkey to the user instead of failing silently.
+- **Mouse:** Mac touchpads have no middle button, so pair any middle-click action with
+  Cmd+click (Ctrl+click on Windows).
 
 ## Windows desktop handling
 
@@ -46,7 +55,8 @@ The default Qt window looks like Windows on a Mac. To make it look native:
   dark mode. `QIcon::fromTheme` draws SF Symbols, which aborts on macOS 27 *(Qt 6.8; unchecked on
   6.10)*.
 - **Check boxes in item views** are missing or misplaced on macOS 27 *(Qt 6.8 to 6.10)*: paint them
-  with a proxy style (favdir `ItemCheckStyle`).
+  with a proxy style (favdir `ItemCheckStyle`) that replaces the style's check box drawing, not one
+  that draws after it, or 6.10's misplaced box shows through.
 - **Modal dialogs** run with `exec()` sit at the modal panel level, above every other app
   *(Qt 6.8 to 6.10)*. Keep them at the normal level, attached to their owner as a child window.
   Never call `winId()` on a widget without a handle: it breaks native file dialogs.
@@ -56,6 +66,8 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 ## Layout and widgets
 
 - **`QFormLayout`:** set `AllNonFixedFieldsGrow`; macOS keeps fields at their size hint otherwise.
+  A row added with a layout instead of a widget gets no buddy, so its label shows the `&`: call
+  `setBuddy` on the label yourself.
 - **Dialogs with wrapped text:** size the height with `layout->totalHeightForWidth(width)`;
   `sizeHint()` ignores wrapping, and Qt 6.10's larger macOS controls then cut off the buttons.
 - **Aligned columns in rows:** fixed widths, and `QSizePolicy::setRetainSizeWhenHidden(true)` on a
@@ -64,6 +76,16 @@ The default Qt window looks like Windows on a Mac. To make it look native:
   label widens the window instead.
 - **Plain-English status lines** beat terse columns: one line for the version, one coloured line
   for the state ("Update available", "✓ Up to date").
+
+## Images
+
+- **SVG, ICNS and WebP need more than qtbase:** install the `qtsvg` archive and the
+  `qtimageformats` module in the Qt setup scripts, and check that the deploy step ships their
+  plugins and `Qt6Svg`. Without them those files load as null images, with no error.
+- **ICNS sizes are unknown until decoded:** `QImageReader::size()` is invalid for `.icns`, so read
+  the image before ranking icons by size, or the 16 px entry wins.
+- **Qt's SVG renderer ignores `clip-path`:** round or clip in code (favdir `AndroidIcon` rounds
+  adaptive icons itself).
 
 ## Strings and shortcuts
 
@@ -77,12 +99,25 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 
 - **moc skips a file with a multi-line raw string literal** (no `.moc`, then link errors). Test
   data spanning lines uses ordinary string literals.
+- **Message boxes on macOS have no title**, so tests find a `QMessageBox` by `objectName`, never by
+  `windowTitle()`.
 - **Screenshots for the README:** render with the real platform and `Qt::WA_DontShowOnScreen`, then
   `grab()`. The offscreen platform has no real fonts, and the deploy folder has no offscreen plugin.
   Keep the screenshot tool out of `all` and rebuild it explicitly, or it shows stale code.
 - **Platform code you cannot build locally** (macOS `.mm` on a Windows machine) is first compiled
   by the release; read it once more before tagging, for MSVC-only habits such as `append({...})`
   that another compiler finds ambiguous.
+
+## Windows setup (NSIS through CPack)
+
+- **Upgrades lose the start-at-sign-in choice:** the old version's uninstaller deletes the `Run`
+  value before the new setup's finish page reads it. Read it at the start of `.onInit`, through a
+  patched copy of CPack's `NSIS.template.in`, and set the finish page checkbox from it. Fail the
+  configure if the template's anchors move in a new CMake.
+- **"Run the app" on the finish page:** the setup runs elevated, so start the app through
+  `explorer.exe`, which runs it as the signed-in user.
+- **Passing `-D<APP>_VERSION=1.2.3` from PowerShell** splits the argument at the first dot; run
+  the configure step in bash.
 
 ## Installers the app runs
 
