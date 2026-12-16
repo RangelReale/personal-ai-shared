@@ -37,7 +37,18 @@ public:
         AppList projects;  // personal-rules repositories without update.json, complete
         bool hasNextPage = false;
         QString endCursor;
+        int totalCount = 0;  // the owner's repositories, archived ones included
+        int read = 0;        // repositories on this page, archived ones included
         QString error;  // the owner does not exist, say
+    };
+
+    // How far a scan is: repositories listed, and release files (update.json) read. The totals
+    // grow as pages arrive.
+    struct Progress {
+        int repositories = 0;
+        int repositoriesTotal = 0;
+        int releases = 0;
+        int releasesTotal = 0;
     };
 
     // The query that parsePage reads; variables login and cursor.
@@ -58,11 +69,14 @@ public:
 
     // Starts a scan; ignored while one runs. finished() follows from the event loop.
     void start(const Options &options);
+    const Progress &progress() const { return m_progress; }
     bool isRunning() const { return m_running; }
 
 signals:
     // The apps sorted by name, and one message per problem (an owner, a manifest).
     void finished(const AppList &apps, const QStringList &errors);
+    // progress() moved.
+    void progressChanged();
 
 private:
     void fetchPage(const QString &owner, const QString &cursor);
@@ -76,4 +90,5 @@ private:
     int m_pending = 0;
     AppList m_apps;
     QStringList m_errors;
+    Progress m_progress;
 };

@@ -35,6 +35,12 @@ Settings Settings::load()
         out.installedNames.insert(QString(key).replace(QLatin1Char('|'), QLatin1Char('/')),
                                   s->value(key).toString());
     s->endGroup();
+    out.cloneRoots = s->value(QStringLiteral("cloneRoots")).toStringList();
+    s->beginGroup(QStringLiteral("clones"));
+    for (const QString &key : s->childKeys())
+        out.clones.insert(QString(key).replace(QLatin1Char('|'), QLatin1Char('/')),
+                          s->value(key).toStringList());
+    s->endGroup();
     return out;
 }
 
@@ -52,6 +58,14 @@ void Settings::save() const
     s->beginGroup(QStringLiteral("installedNames"));
     // QSettings reads a slash in a key as a group.
     for (auto it = installedNames.cbegin(); it != installedNames.cend(); ++it) {
+        if (!it.value().isEmpty())
+            s->setValue(QString(it.key()).replace(QLatin1Char('/'), QLatin1Char('|')), it.value());
+    }
+    s->endGroup();
+    s->setValue(QStringLiteral("cloneRoots"), cloneRoots);
+    s->remove(QStringLiteral("clones"));
+    s->beginGroup(QStringLiteral("clones"));
+    for (auto it = clones.cbegin(); it != clones.cend(); ++it) {
         if (!it.value().isEmpty())
             s->setValue(QString(it.key()).replace(QLatin1Char('/'), QLatin1Char('|')), it.value());
     }

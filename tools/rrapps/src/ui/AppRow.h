@@ -5,6 +5,7 @@
 #include <QFrame>
 
 class QLabel;
+class QMenu;
 class QProgressBar;
 class QPushButton;
 class QToolButton;
@@ -34,6 +35,8 @@ public:
     // The text a filter matches: name, owner/repo, description.
     QString filterText() const;
     QPushButton *actionButton() const { return m_action; }
+    // Fills `menu` with the row's … menu: release notes, pages, links, the local clone.
+    void fillMenu(QMenu *menu);
 
 signals:
     void installRequested(const QString &id);

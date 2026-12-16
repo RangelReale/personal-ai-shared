@@ -15,6 +15,8 @@
 #include <QCloseEvent>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeyEvent>
@@ -24,7 +26,9 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QProgressBar>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QSettings>
 #include <QTextBrowser>
 #include <QTimer>
@@ -91,12 +95,51 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
     m_listLayout->setSpacing(mac ? 0 : 4);
     m_listLayout->addStretch(1);
     scroll->setWidget(m_list);
-    layout->addWidget(scroll, 1);
 
+    // While the list is empty: what rrapps is doing, or what it needs.
+    m_panel = new QWidget(central);
+    auto *panelLayout = new QVBoxLayout(m_panel);
+    panelLayout->addStretch(1);
+    m_panelTitle = new QLabel(m_panel);
+    m_panelTitle->setAlignment(Qt::AlignCenter);
+    m_panelTitle->setWordWrap(true);
+    QFont titleFont = m_panelTitle->font();
+    titleFont.setPointSizeF(titleFont.pointSizeF() * 1.25);
+    m_panelTitle->setFont(titleFont);
+    m_panelBar = new QProgressBar(m_panel);
+    m_panelBar->setTextVisible(false);
+    m_panelBar->setFixedWidth(280);
+    m_panelDetail = new QLabel(m_panel);
+    m_panelDetail->setAlignment(Qt::AlignCenter);
+    m_panelDetail->setWordWrap(true);
+    m_panelDetail->setForegroundRole(QPalette::PlaceholderText);
+    m_panelSettings = new QPushButton(tr("Open Settings…"), m_panel);
+    connect(m_panelSettings, &QPushButton::clicked, m_settingsAction, &QAction::trigger);
+    panelLayout->addWidget(m_panelTitle);
+    panelLayout->addSpacing(8);
+    panelLayout->addWidget(m_panelBar, 0, Qt::AlignHCenter);
+    panelLayout->addWidget(m_panelDetail);
+    panelLayout->addWidget(m_panelSettings, 0, Qt::AlignHCenter);
+    panelLayout->addStretch(2);
+
+    m_stack = new QStackedWidget(central);
+    m_stack->addWidget(scroll);
+    m_stack->addWidget(m_panel);
+    layout->addWidget(m_stack, 1);
+
+    auto *statusRow = new QHBoxLayout;
     m_status = new QLabel(central);
     m_status->setTextFormat(Qt::RichText);
     m_status->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
-    layout->addWidget(m_status);
+    // A refresh of a list on screen shows its progress here, beside the text.
+    m_statusBar = new QProgressBar(central);
+    m_statusBar->setTextVisible(false);
+    m_statusBar->setFixedWidth(120);
+    m_statusBar->setMaximumHeight(m_status->sizeHint().height());
+    m_statusBar->hide();
+    statusRow->addWidget(m_status, 1);
+    statusRow->addWidget(m_statusBar);
+    layout->addLayout(statusRow);
     setCentralWidget(central);
 
     connect(m_filter, &QLineEdit::textChanged, this, &MainWindow::applyFilter);
@@ -108,7 +151,19 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
                                      m_catalog->errors().join(QLatin1Char('\n')));
     });
 
-    connect(m_catalog, &Catalog::refreshStarted, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::refreshStarted, this, [this] {
+        m_cloneNote.clear();
+        updateStatus();
+    });
+    connect(m_catalog, &Catalog::progressChanged, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::cloneScanStarted, this, &MainWindow::updateStatus);
+    connect(m_catalog, &Catalog::clonesScanned, this, [this](int found, const QStringList &errors) {
+        m_cloneNote = count(found, tr("%1 repository cloned"), tr("%1 repositories cloned"));
+        for (const QString &folder : errors)
+            m_cloneNote += QStringLiteral(" · ") + tr("could not read %1").arg(folder.toHtmlEscaped());
+        updateStatus();
+        updateTray();
+    });
     connect(m_catalog, &Catalog::changed, this, [this] {
         rebuild();
         notifyNewUpdates();
@@ -176,6 +231,11 @@ void MainWindow::createActions()
     m_settingsAction->setMenuRole(QAction::PreferencesRole);  // the app menu on macOS
     m_settingsAction->setToolTip(tr("Settings"));
     connect(m_settingsAction, &QAction::triggered, this, &MainWindow::openSettings);
+    m_scanFolderAction = new QAction(tr("S&can Folder for Clones…"), this);
+    m_scanFolderAction->setToolTip(tr("Find the git clones of the listed repositories in a folder"));
+    connect(m_scanFolderAction, &QAction::triggered, this, &MainWindow::scanFolder);
+    m_rescanAction = new QAction(tr("Rescan &Clone Folders"), this);
+    connect(m_rescanAction, &QAction::triggered, m_catalog, [this] { m_catalog->scanClones(); });
     auto *find = new QAction(tr("&Filter"), this);
     find->setShortcut(QKeySequence::Find);
     connect(find, &QAction::triggered, this, [this] {
@@ -199,6 +259,9 @@ void MainWindow::createActions()
     QMenu *file = menuBar()->addMenu(tr("&File"));
     file->addAction(m_refreshAction);
     file->addAction(find);
+    file->addSeparator();
+    file->addAction(m_scanFolderAction);
+    file->addAction(m_rescanAction);
     file->addSeparator();
     file->addAction(hide);
     file->addAction(m_settingsAction);
@@ -382,13 +445,80 @@ void MainWindow::applyFilter()
     place();
 }
 
+QString MainWindow::progressText(const Discovery::Progress &progress, bool checkingInstalled)
+{
+    if (checkingInstalled)
+        return tr("Checking which apps are installed…");
+    if (progress.repositoriesTotal == 0)
+        return tr("Connecting to GitHub…");
+    QString text = tr("Read %1 of %2 repositories")
+                       .arg(progress.repositories)
+                       .arg(progress.repositoriesTotal);
+    if (progress.releasesTotal > 0)
+        text += QStringLiteral(" · ")
+                + tr("%1 of %2 release files").arg(progress.releases).arg(progress.releasesTotal);
+    return text;
+}
+
 void MainWindow::updateStatus()
 {
-    m_refreshAction->setEnabled(!m_catalog->isRefreshing());
+    const bool refreshing = m_catalog->isRefreshing();
+    m_refreshAction->setEnabled(!refreshing);
     if (m_refresh)
         m_refresh->setEnabled(m_refreshAction->isEnabled());
-    if (m_catalog->isRefreshing()) {
-        m_status->setText(tr("Looking for releases…"));
+    const bool scanning = m_catalog->isScanningClones();
+    m_scanFolderAction->setEnabled(!scanning);
+    m_rescanAction->setEnabled(!scanning && !m_catalog->settings().cloneRoots.isEmpty());
+
+    // One bar for both lists of work; it is busy (no total) until the first page arrives and
+    // while the installed apps are read.
+    const Discovery::Progress &p = m_catalog->progress();
+    const bool checking = m_catalog->isCheckingInstalled();
+    const int total = checking ? 0 : p.repositoriesTotal + p.releasesTotal;
+    for (QProgressBar *bar : {m_panelBar, m_statusBar}) {
+        bar->setRange(0, total);
+        bar->setValue(total == 0 ? 0 : p.repositories + p.releases);
+    }
+    const QString progress = progressText(p, checking);
+
+    const QStringList errors = m_catalog->errors();
+    const bool noToken = std::any_of(errors.cbegin(), errors.cend(), [](const QString &e) {
+        return e.contains(QLatin1String("no GitHub token"))
+               || e.contains(QLatin1String("refused the token"));
+    });
+
+    const bool empty = m_catalog->apps().isEmpty();
+    m_stack->setCurrentWidget(empty ? m_panel : m_stack->widget(0));
+    m_statusBar->setVisible(refreshing && !empty);
+    if (empty) {
+        m_panelBar->setVisible(refreshing);
+        m_panelSettings->setVisible(!refreshing && noToken);
+        if (refreshing) {
+            m_panelTitle->setText(tr("Looking for your apps on GitHub…"));
+            m_panelDetail->setText(progress);
+        } else if (noToken) {
+            m_panelTitle->setText(tr("rrapps needs a GitHub token"));
+            m_panelDetail->setText(
+                tr("Add a read-only token for each owner in Settings to list your apps."));
+        } else if (!errors.isEmpty()) {
+            m_panelTitle->setText(tr("Could not read GitHub"));
+            m_panelDetail->setText(errors.join(QLatin1Char('\n')));
+        } else if (m_catalog->lastRefresh().isValid()) {
+            m_panelTitle->setText(tr("No apps found"));
+            m_panelDetail->setText(tr("None of the owners in Settings has a repository with "
+                                      "update.json releases or personal-rules."));
+        } else {
+            m_panelTitle->setText(tr("Starting…"));
+            m_panelDetail->clear();
+        }
+    }
+
+    if (refreshing) {
+        m_status->setText(empty ? QString() : tr("Refreshing… %1").arg(progress));
+        return;
+    }
+    if (scanning) {
+        m_status->setText(tr("Looking for clones…"));
         return;
     }
     QStringList parts;
@@ -397,16 +527,13 @@ void MainWindow::updateStatus()
               << tr("checked at %1").arg(QLocale().toString(m_catalog->lastRefresh().time(),
                                                             QLocale::ShortFormat));
     }
-    const QStringList errors = m_catalog->errors();
-    const bool noToken = std::any_of(errors.cbegin(), errors.cend(), [](const QString &e) {
-        return e.contains(QLatin1String("no GitHub token"))
-               || e.contains(QLatin1String("refused the token"));
-    });
     if (noToken)
         parts << tr("<a href='settings'>add a GitHub token in Settings</a>");
     else if (!errors.isEmpty())
         parts << count(errors.size(), tr("<a href='errors'>%1 problem</a>"),
                        tr("<a href='errors'>%1 problems</a>"));
+    if (!m_cloneNote.isEmpty())
+        parts << m_cloneNote;
     m_status->setText(parts.join(QStringLiteral(" · ")));
 }
 
@@ -432,6 +559,13 @@ void MainWindow::updateTray()
     }
     m_trayMenu->addSeparator();
     // A dialog over a hidden window would open alone, on no desktop the user expects.
+    QAction *scan = m_trayMenu->addAction(tr("Scan Folder for Clones…"), this, [this] {
+        showAndFocus();
+        scanFolder();
+    });
+    scan->setEnabled(m_scanFolderAction->isEnabled());
+    if (!m_catalog->settings().cloneRoots.isEmpty())
+        m_trayMenu->addAction(m_rescanAction);
     m_trayMenu->addAction(tr("Settings…"), this, [this] {
         showAndFocus();
         openSettings();
@@ -506,11 +640,31 @@ void MainWindow::matchInstalled(const QString &id)
 
 void MainWindow::openSettings()
 {
+    const QStringList owners = m_catalog->settings().owners;
     SettingsDialog dialog(m_catalog, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
     restartTimer();
     m_catalog->refresh();
+    // Clones are kept only for the owners listed: another owner needs another look.
+    if (m_catalog->settings().owners != owners)
+        m_catalog->scanClones();
+    updateStatus();
+    updateTray();
+}
+
+void MainWindow::scanFolder()
+{
+    const QStringList roots = m_catalog->settings().cloneRoots;
+    const QString start = roots.isEmpty() ? QDir::homePath() : roots.constLast();
+    const QString folder = QFileDialog::getExistingDirectory(
+        this, tr("Folder to scan for clones"), start);
+    if (folder.isEmpty())
+        return;
+    m_cloneNote.clear();
+    m_catalog->scanClones(folder);
+    updateStatus();
+    updateTray();
 }
 
 void MainWindow::showAndFocus()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppRow.h"
+#include "core/Discovery.h"
 
 #include <QHash>
 #include <QMainWindow>
@@ -12,7 +13,9 @@ class QAction;
 class QLabel;
 class QLineEdit;
 class QMenu;
+class QProgressBar;
 class QPushButton;
+class QStackedWidget;
 class QTimer;
 class QVBoxLayout;
 class TrayIcon;
@@ -40,10 +43,19 @@ public:
     AppRow *row(const QString &id) const { return m_rows.value(id); }
     QLineEdit *filter() const { return m_filter; }
     QLabel *statusLabel() const { return m_status; }
+    // Shown instead of the list while it is empty: loading, no token, nothing found.
+    QWidget *messagePanel() const { return m_panel; }
+    QLabel *messageTitle() const { return m_panelTitle; }
+    QLabel *messageDetail() const { return m_panelDetail; }
+
+    // "Read 150 of 386 repositories · 3 of 8 release files", for the panel and the status line.
+    static QString progressText(const Discovery::Progress &progress, bool checkingInstalled);
     QMenu *trayMenu() const { return m_trayMenu; }
 
 public slots:
     void openSettings();
+    // Asks for a folder, remembers it and scans it for clones of the listed repositories.
+    void scanFolder();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -71,7 +83,17 @@ private:
     QPushButton *m_refresh = nullptr;  // not on macOS, where the toolbar holds the action
     QAction *m_refreshAction;
     QAction *m_settingsAction;
+    QAction *m_scanFolderAction;
+    QAction *m_rescanAction;
+    QString m_cloneNote;  // the last clone scan's outcome, shown in the status line
     QLabel *m_status;
+    QProgressBar *m_statusBar;
+    QStackedWidget *m_stack;
+    QWidget *m_panel;
+    QLabel *m_panelTitle;
+    QProgressBar *m_panelBar;
+    QLabel *m_panelDetail;
+    QPushButton *m_panelSettings;
     QWidget *m_list;
     QVBoxLayout *m_listLayout;
     QHash<QString, QPointer<AppRow>> m_rows;

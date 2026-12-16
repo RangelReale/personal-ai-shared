@@ -87,6 +87,20 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Qt's SVG renderer ignores `clip-path`:** round or clip in code (favdir `AndroidIcon` rounds
   adaptive icons itself).
 
+## Slow computers
+
+- **Never leave the window empty while it loads.** Where the list will be, show what is happening
+  and how far (pages and files read, with a determinate bar once a total is known, from a
+  `totalCount` in the first page); later refreshes show a small bar beside the status line. An
+  empty result says why (no token, nothing found) and offers the fix.
+- **Blocking OS reads go to a worker thread:** the registry's Uninstall keys or every app bundle's
+  `Info.plist` take seconds on an old machine. `QtConcurrent::run` with a `QFutureWatcher` that is
+  a child of the receiver (if it goes first, the result is dropped); let tests inject a
+  synchronous version.
+- **Long work that must stop on demand** (walking folders): `QThread::create` with a lambda and a
+  shared `std::atomic_bool` to cancel, reporting back on `QThread::finished` (rrapps
+  `LocalClones::Scanner`). It needs only Qt Core; the owner's destructor sets the flag and waits.
+
 ## Strings and shortcuts
 
 - **Non-ASCII in `tr()`:** keep symbols out of the translated string

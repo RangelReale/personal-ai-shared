@@ -26,7 +26,7 @@ if(RRAPPS_QT_SUBDIR)
     list(PREPEND CMAKE_PREFIX_PATH "${rrapps_qt_root}/${RRAPPS_QT_SUBDIR}")
 endif()
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Widgets Network Concurrent Test)
 qt_standard_project_setup()
 
 # The shared modules of this same checkout, as an app would fetch them: only update-check.
@@ -42,6 +42,7 @@ qt_add_library(rrapps_core STATIC
     src/core/GitHub.h src/core/GitHub.cpp
     src/core/IconCache.h src/core/IconCache.cpp
     src/core/IconRules.h src/core/IconRules.cpp
+    src/core/LocalClones.h src/core/LocalClones.cpp
     src/core/InstalledApps.h src/core/InstalledApps.cpp
     src/core/ReleaseStream.h src/core/ReleaseStream.cpp
     src/core/SecretStore.h
@@ -49,6 +50,7 @@ qt_add_library(rrapps_core STATIC
 )
 target_include_directories(rrapps_core PUBLIC src)
 target_link_libraries(rrapps_core PUBLIC Qt6::Core Qt6::Network shared::update_check)
+target_link_libraries(rrapps_core PRIVATE Qt6::Concurrent)
 if(WIN32)
     target_sources(rrapps_core PRIVATE src/platform/InstalledApps_win.cpp
         src/platform/SecretStore_win.cpp)
@@ -136,7 +138,7 @@ endif()
 enable_testing()
 
 foreach(test_name tst_releasestream tst_discovery tst_installedapps tst_iconrules tst_download tst_catalog
-        tst_mainwindow tst_desktop)
+        tst_mainwindow tst_desktop tst_localclones)
     qt_add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE rrapps_ui Qt6::Test)
     # TAP: the plain-text logger prints nothing when stdout is a pipe on Windows.
