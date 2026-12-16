@@ -13,7 +13,8 @@ class GitHub;
 class QNetworkAccessManager;
 
 // Finds the apps: lists each owner's repositories with GraphQL, takes the newest release of each
-// release stream, and reads the update.json of those that have one.
+// release stream, and reads the update.json of those that have one. A repository with
+// .github/personal-rules.yml and no update.json becomes a project, listed with its latest release.
 class Discovery : public QObject
 {
     Q_OBJECT
@@ -33,6 +34,7 @@ public:
     };
     struct Page {
         QList<Candidate> candidates;
+        AppList projects;  // personal-rules repositories without update.json, complete
         bool hasNextPage = false;
         QString endCursor;
         QString error;  // the owner does not exist, say
@@ -43,6 +45,11 @@ public:
     // Reads one page of the query's data. Per repository and stream, only the newest release
     // that is neither a draft nor a prerelease counts; it is a candidate when it has update.json.
     static Page parsePage(const QJsonObject &data, const QString &owner, bool includeArchived);
+    // The stage line of a .github/personal-rules.yml (early, established), or empty.
+    static QString stageOf(const QString &rules);
+    // The update.json platform key a release file is for, from its name (an .apk is android,
+    // an .ipa ios...), or empty for checksums, sources and the like.
+    static QString platformOf(const QString &fileName);
     // Fills a candidate's entry from its update.json; false with *error when it is not valid.
     static bool applyManifest(AppEntry &entry, const QByteArray &json,
                               const shared::update_check::Platform &platform, QString *error);

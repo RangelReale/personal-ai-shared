@@ -1,10 +1,11 @@
 #include "Installer.h"
 
+#include "SetupFile.h"
+
 #include "core/Catalog.h"
 #include "core/Download.h"
 #include "core/GitHub.h"
 
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
@@ -15,11 +16,11 @@ Installer::Installer(Catalog *catalog, QNetworkAccessManager *network, QObject *
     , m_catalog(catalog)
     , m_network(network)
 {
-}
-
-bool Installer::openFile(const QString &path)
-{
-    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    m_cleaner = [this](const QString &path, const QString &mountPoint,
+                       std::function<void(bool)> done) {
+        SetupFile::cleanUp(path, mountPoint, this, std::move(done));
+    };
+    connect(m_catalog, &Catalog::changed, this, &Installer::tidy);
 }
 
 QString Installer::downloadPath(const AppEntry &app) const
@@ -43,6 +44,9 @@ void Installer::install(const AppEntry &app)
     const QString id = app.id();
     if (isBusy(id) || !app.asset)
         return;
+    // A new install replaces whatever waited to be cleaned up for this app.
+    if (!m_pending.value(id).cleaning)
+        m_pending.remove(id);
     m_busy.insert(id, nullptr);
     emit busyChanged(id, true);
 
@@ -97,11 +101,56 @@ void Installer::launch(const QString &id, const QString &path)
         return;
     m_busy.remove(id);
     emit busyChanged(id, false);
-    if (!m_launcher(path)) {
-        emit failed(id, tr("cannot open %1").arg(QDir::toNativeSeparators(path)));
+    const AppEntry *app = m_catalog->find(id);
+    const QString version = app ? app->manifest.version : QString();
+    if (m_launcher) {
+        const bool ok = m_launcher(path);
+        opened(id, path, version, {}, ok ? QString() : tr("the system could not open it"));
         return;
     }
+    SetupFile::open(path, this, [this, id, path, version](const QString &mountPoint,
+                                                          const QString &error) {
+        opened(id, path, version, mountPoint, error);
+    });
+}
+
+void Installer::opened(const QString &id, const QString &path, const QString &version,
+                       const QString &mountPoint, const QString &error)
+{
+    if (!error.isEmpty()) {
+        emit failed(id, tr("cannot open %1: %2").arg(QDir::toNativeSeparators(path), error));
+        return;
+    }
+    m_pending.insert(id, {path, mountPoint, version});
     emit launched(id, path);
+}
+
+void Installer::tidy()
+{
+    // By id: a cleaner may answer at once, and its answer changes m_pending.
+    const QStringList ids = m_pending.keys();
+    for (const QString &id : ids) {
+        Pending &p = m_pending[id];
+        const AppEntry *app = m_catalog->find(id);
+        if (p.cleaning || !app || app->installedVersion.isEmpty())
+            continue;
+        const std::optional<int> cmp =
+            shared::update_check::compareVersions(p.version, app->installedVersion);
+        if (!cmp || *cmp > 0)
+            continue;  // not installed yet
+        p.cleaning = true;
+        m_cleaner(p.path, p.mountPoint, [this, id](bool cleaned) {
+            auto found = m_pending.find(id);
+            if (found == m_pending.end())
+                return;
+            if (!cleaned) {
+                found->cleaning = false;  // in use still: the next scan tries again
+                return;
+            }
+            m_pending.erase(found);
+            emit cleanedUp(id);
+        });
+    }
 }
 
 void Installer::cancel(const QString &id)

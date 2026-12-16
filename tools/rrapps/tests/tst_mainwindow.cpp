@@ -82,6 +82,13 @@ private slots:
             launched << path;
             return true;
         });
+        // Records the cleanup instead of deleting, so the second install below can reuse the file.
+        QStringList cleaned;
+        installer.setCleaner([&cleaned](const QString &path, const QString &,
+                                        std::function<void(bool)> done) {
+            cleaned << path;
+            done(true);
+        });
         MainWindow window(&catalog, &installer);
         catalog.setApps({app("favdir", "1.13.0"), app("qgpui", "1.7.0"), app("pianomachine", "1.0.0")});
 
@@ -113,12 +120,25 @@ private slots:
         QCOMPARE(launched.size(), 1);
         QVERIFY(launched.first().endsWith("favdir-1.13.0-win64.exe"));
         QVERIFY(!installer.isBusy("o/favdir"));
+        QVERIFY(installer.isPending("o/favdir"));
 
-        // The installer finished: the next scan moves favdir to Installed.
+        // A scan before the installer finished leaves the download alone.
+        catalog.rescanInstalled();
+        QVERIFY(cleaned.isEmpty());
+        QVERIFY(installer.isPending("o/favdir"));
+
+        // The installer finished: the next scan moves favdir to Installed, and the download
+        // (on macOS, with its disk image ejected) is cleaned up, once.
+        QSignalSpy cleanedUp(&installer, &Installer::cleanedUp);
         installed[0].version = "1.13.0";
         catalog.rescanInstalled();
         QVERIFY(window.row("o/favdir")->actionButton()->isHidden());
         QCOMPARE(catalog.updateCount(), 0);
+        QCOMPARE(cleaned, QStringList{launched.first()});
+        QCOMPARE(cleanedUp.count(), 1);
+        QVERIFY(!installer.isPending("o/favdir"));
+        catalog.rescanInstalled();
+        QCOMPARE(cleaned.size(), 1);
 
         // A second install uses the verified file again.
         launched.clear();
@@ -162,6 +182,50 @@ private slots:
         QSignalSpy busy(&installer, &Installer::busyChanged);
         installer.install(*catalog.find("o/phoneapp"));
         QCOMPARE(busy.count(), 0);
+    }
+
+    void projectsWithoutUpdateCheck()
+    {
+        Catalog catalog(&m_network, [] { return QList<InstalledApp>{}; });
+        Installer installer(&catalog, &m_network);
+        installer.setLauncher([](const QString &) { return true; });
+        MainWindow window(&catalog, &installer);
+        AppEntry project = otherPlatform("cooking-clock", {"android"});
+        project.updateCheck = false;
+        project.stage = "early";
+        AppEntry empty;
+        empty.owner = "o";
+        empty.repo = empty.name = "songdb-poc1";
+        empty.updateCheck = false;
+        empty.stage = "established";
+        catalog.setApps({project, empty});
+
+        AppRow *row = window.row("o/cooking-clock");
+        QVERIFY(row);
+        QVERIFY(row->actionButton()->isHidden());
+        QStringList texts;
+        for (QLabel *label : row->findChildren<QLabel *>())
+            texts << label->text();
+        QVERIFY2(texts.contains("For Android"), qPrintable(texts.join(" | ")));
+        QVERIFY2(texts.contains("2.0.0"), qPrintable(texts.join(" | ")));
+        bool stage = false;
+        for (const QString &t : std::as_const(texts))
+            stage = stage || t.contains("early");
+        QVERIFY2(stage, qPrintable(texts.join(" | ")));
+
+        texts.clear();
+        for (QLabel *label : window.row("o/songdb-poc1")->findChildren<QLabel *>())
+            texts << label->text();
+        bool noReleases = false;
+        for (const QString &t : std::as_const(texts))
+            noReleases = noReleases || t.contains("No releases");
+        QVERIFY2(noReleases, qPrintable(texts.join(" | ")));
+
+        bool section = false;
+        for (QLabel *label : window.findChildren<QLabel *>())
+            section = section || label->text() == "Without update check (2)";
+        QVERIFY(section);
+        QCOMPARE(catalog.updateCount(), 0);
     }
 
     void tamperedDownloadIsNotOpened()

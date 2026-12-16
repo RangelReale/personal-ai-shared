@@ -1,11 +1,13 @@
 #include "MainWindow.h"
 
 #include "AppRow.h"
+#include "Desktop.h"
 #include "Icons.h"
 #include "Installer.h"
 #include "SettingsDialog.h"
 #include "TrayIcon.h"
 #include "core/Catalog.h"
+#include "core/Settings.h"
 #include "core/IconCache.h"
 
 #include <QAction>
@@ -19,11 +21,14 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSettings>
 #include <QTextBrowser>
 #include <QTimer>
+#include <QToolBar>
 #include <QVBoxLayout>
 
 namespace {
@@ -32,6 +37,9 @@ namespace {
 // redo every minute, so an install finished by hand shows up without a network refresh.
 constexpr int InstalledScanMs = 60 * 1000;
 constexpr int MaxTrayUpdates = 10;
+// At sign-in rrapps can start before the taskbar has a tray: try again for a minute.
+constexpr int TrayAttempts = 30;
+constexpr int TrayRetryMs = 2000;
 
 // "1 app", "3 apps": rrapps ships no translations, so %n plurals would show "app(s)".
 QString count(qsizetype n, const QString &one, const QString &many)
@@ -48,22 +56,30 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
 {
     setWindowTitle(QStringLiteral("rrapps"));
     resize(720, 640);
+    const bool mac = Desktop::macLook();
 
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
-    layout->setContentsMargins(10, 10, 10, 6);
-
-    auto *bar = new QHBoxLayout;
     m_filter = new QLineEdit(central);
     m_filter->setPlaceholderText(tr("Filter by name or repository"));
     m_filter->setClearButtonEnabled(true);
-    m_refresh = new QPushButton(tr("Refresh"), central);
-    m_refresh->setToolTip(tr("Look for new releases now (F5)"));
-    auto *settings = new QPushButton(tr("Settings…"), central);
-    bar->addWidget(m_filter, 1);
-    bar->addWidget(m_refresh);
-    bar->addWidget(settings);
-    layout->addLayout(bar);
+    createActions();
+    if (mac) {
+        // The filter sits in the toolbar, as search fields do in Mac windows.
+        layout->setContentsMargins(12, 6, 12, 8);
+    } else {
+        layout->setContentsMargins(10, 10, 10, 6);
+        auto *bar = new QHBoxLayout;
+        m_refresh = new QPushButton(tr("Refresh"), central);
+        m_refresh->setToolTip(m_refreshAction->toolTip());
+        auto *settings = new QPushButton(tr("Settings…"), central);
+        connect(m_refresh, &QPushButton::clicked, m_refreshAction, &QAction::trigger);
+        connect(settings, &QPushButton::clicked, m_settingsAction, &QAction::trigger);
+        bar->addWidget(m_filter, 1);
+        bar->addWidget(m_refresh);
+        bar->addWidget(settings);
+        layout->addLayout(bar);
+    }
 
     auto *scroll = new QScrollArea(central);
     scroll->setWidgetResizable(true);
@@ -71,7 +87,8 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
     m_list = new QWidget(scroll);
     m_listLayout = new QVBoxLayout(m_list);
     m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(4);
+    // On macOS a section's rows touch, and paint one rounded card between them.
+    m_listLayout->setSpacing(mac ? 0 : 4);
     m_listLayout->addStretch(1);
     scroll->setWidget(m_list);
     layout->addWidget(scroll, 1);
@@ -83,8 +100,6 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
     setCentralWidget(central);
 
     connect(m_filter, &QLineEdit::textChanged, this, &MainWindow::applyFilter);
-    connect(m_refresh, &QPushButton::clicked, m_catalog, &Catalog::refresh);
-    connect(settings, &QPushButton::clicked, this, &MainWindow::openSettings);
     connect(m_status, &QLabel::linkActivated, this, [this](const QString &link) {
         if (link == QLatin1String("settings"))
             openSettings();
@@ -119,6 +134,11 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
         if (isHidden() && m_tray)
             m_tray->showMessage(QStringLiteral("rrapps"), tr("Could not install: %1").arg(error));
     });
+    connect(m_installer, &Installer::cleanedUp, this, [this](const QString &id) {
+        m_messages.remove(id);
+        if (AppRow *row = m_rows.value(id))
+            row->setMessage({}, false);
+    });
     connect(m_installer, &Installer::launched, this, [this](const QString &id, const QString &) {
         m_messages.insert(id, {tr("The installer is open; finish it there."), false});
         if (AppRow *row = m_rows.value(id))
@@ -126,11 +146,7 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
     });
 
     m_trayMenu = new QMenu(this);
-    if (TrayIcon::isAvailable()) {
-        m_tray = new TrayIcon(Icons::trayIcon(), QStringLiteral("rrapps"), m_trayMenu, this);
-        connect(m_tray, &TrayIcon::triggered, this, &MainWindow::toggleVisible);
-        connect(m_tray, &TrayIcon::messageClicked, this, &MainWindow::showAndFocus);
-    }
+    createTray();
 
     m_refreshTimer = new QTimer(this);
     connect(m_refreshTimer, &QTimer::timeout, m_catalog, &Catalog::refresh);
@@ -144,6 +160,104 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::createActions()
+{
+    m_refreshAction = new QAction(Icons::toolIcon(Icons::Tool::Refresh), tr("&Refresh"), this);
+    // F5 everywhere, plus the platform's own (Ctrl+R; Cmd+R on macOS).
+    QList<QKeySequence> refreshKeys = QKeySequence::keyBindings(QKeySequence::Refresh);
+    if (!refreshKeys.contains(QKeySequence(Qt::Key_F5)))
+        refreshKeys.prepend(QKeySequence(Qt::Key_F5));
+    m_refreshAction->setShortcuts(refreshKeys);
+    m_refreshAction->setToolTip(tr("Look for new releases now (F5)"));
+    connect(m_refreshAction, &QAction::triggered, m_catalog, &Catalog::refresh);
+    m_settingsAction = new QAction(Icons::toolIcon(Icons::Tool::Settings), tr("&Settings…"), this);
+    m_settingsAction->setShortcut(QKeySequence::Preferences);
+    m_settingsAction->setMenuRole(QAction::PreferencesRole);  // the app menu on macOS
+    m_settingsAction->setToolTip(tr("Settings"));
+    connect(m_settingsAction, &QAction::triggered, this, &MainWindow::openSettings);
+    auto *find = new QAction(tr("&Filter"), this);
+    find->setShortcut(QKeySequence::Find);
+    connect(find, &QAction::triggered, this, [this] {
+        m_filter->setFocus(Qt::ShortcutFocusReason);
+        m_filter->selectAll();
+    });
+    auto *hide = new QAction(tr("&Hide window"), this);
+    hide->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    connect(hide, &QAction::triggered, this, &MainWindow::hideToTray);
+    auto *quit = new QAction(tr("&Quit"), this);
+    quit->setShortcut(QKeySequence::Quit);
+    quit->setMenuRole(QAction::QuitRole);
+    connect(quit, &QAction::triggered, qApp, &QApplication::quit);
+
+    if (!Desktop::macLook()) {
+        // No menu bar on Windows: the shortcuts work on the window.
+        addActions({m_refreshAction, m_settingsAction, find, hide, quit});
+        return;
+    }
+    // A Mac app has a menu bar; Qt moves Settings and Quit into the app menu.
+    QMenu *file = menuBar()->addMenu(tr("&File"));
+    file->addAction(m_refreshAction);
+    file->addAction(find);
+    file->addSeparator();
+    file->addAction(hide);
+    file->addAction(m_settingsAction);
+    file->addAction(quit);
+
+    QToolBar *toolbar = addToolBar(tr("Toolbar"));
+    toolbar->setMovable(false);
+    toolbar->toggleViewAction()->setVisible(false);
+    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    toolbar->setIconSize(QSize(18, 18));
+    toolbar->addAction(m_refreshAction);
+    toolbar->addAction(m_settingsAction);
+    auto *spacer = new QWidget(toolbar);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolbar->addWidget(spacer);
+    // Narrow enough to fit a narrow window: the toolbar hides what does not fit.
+    m_filter->setMinimumWidth(120);
+    m_filter->setMaximumWidth(280);
+    toolbar->addWidget(m_filter);
+    // Keeps the field's focus ring off the window edge.
+    auto *edge = new QWidget(toolbar);
+    edge->setFixedWidth(6);
+    toolbar->addWidget(edge);
+    setUnifiedTitleAndToolBarOnMac(true);
+}
+
+void MainWindow::createTray()
+{
+    if (!TrayIcon::isAvailable()) {
+        if (++m_trayAttempts < TrayAttempts)
+            QTimer::singleShot(TrayRetryMs, this, &MainWindow::createTray);
+        return;
+    }
+    m_tray = new TrayIcon(Icons::trayIcon(), QStringLiteral("rrapps"), m_trayMenu, this);
+    connect(m_tray, &TrayIcon::triggered, this, &MainWindow::toggleFromTray);
+    connect(m_tray, &TrayIcon::messageClicked, this, &MainWindow::showAndFocus);
+    updateTray();
+    // Started hidden at sign-in: rrapps lives only in the tray. Checked once main() has had the
+    // chance to show the window.
+    QTimer::singleShot(0, this, [this] {
+        if (!isVisible())
+            m_tray->setDockIconVisible(false);
+    });
+}
+
+void MainWindow::restoreSavedGeometry()
+{
+    if (m_geometryRestored)
+        return;
+    m_geometryRestored = true;
+    restoreGeometry(Settings::open()->value(QStringLiteral("window/geometry")).toByteArray());
+}
+
+void MainWindow::saveGeometryState()
+{
+    // A window never shown has only the default geometry; keep the saved one.
+    if (m_geometryRestored)
+        Settings::open()->setValue(QStringLiteral("window/geometry"), saveGeometry());
+}
 
 void MainWindow::restartTimer()
 {
@@ -172,6 +286,7 @@ void MainWindow::rebuild()
         {tr("Installed"), {S::Installed}},
         {tr("Not installed"), {S::NotInstalled}},
         {tr("Other platforms"), {S::NoAsset}},
+        {tr("Without update check"), {S::NoUpdateCheck}},
     };
 
     int index = 0;
@@ -242,11 +357,36 @@ void MainWindow::applyFilter()
         }
         w->setVisible(any);
     }
+    // Each section's visible rows learn their place, for macOS's rounded cards.
+    QList<AppRow *> run;
+    const auto place = [&run] {
+        for (qsizetype i = 0; i < run.size(); ++i) {
+            using P = AppRow::GroupPosition;
+            const P position = run.size() == 1 ? P::Only
+                               : i == 0        ? P::First
+                               : i == run.size() - 1 ? P::Last
+                                                     : P::Middle;
+            run[i]->setGroupPosition(position);
+        }
+        run.clear();
+    };
+    for (int i = 0; i < m_listLayout->count(); ++i) {
+        QWidget *w = m_listLayout->itemAt(i)->widget();
+        if (!w || m_headers.contains(w)) {
+            place();
+            continue;
+        }
+        if (auto *row = qobject_cast<AppRow *>(w); row && !row->isHidden())
+            run.append(row);
+    }
+    place();
 }
 
 void MainWindow::updateStatus()
 {
-    m_refresh->setEnabled(!m_catalog->isRefreshing());
+    m_refreshAction->setEnabled(!m_catalog->isRefreshing());
+    if (m_refresh)
+        m_refresh->setEnabled(m_refreshAction->isEnabled());
     if (m_catalog->isRefreshing()) {
         m_status->setText(tr("Looking for releases…"));
         return;
@@ -291,7 +431,11 @@ void MainWindow::updateTray()
         action->setEnabled(!m_installer->isBusy(id));
     }
     m_trayMenu->addSeparator();
-    m_trayMenu->addAction(tr("Settings…"), this, &MainWindow::openSettings);
+    // A dialog over a hidden window would open alone, on no desktop the user expects.
+    m_trayMenu->addAction(tr("Settings…"), this, [this] {
+        showAndFocus();
+        openSettings();
+    });
     m_trayMenu->addAction(tr("Quit"), qApp, &QApplication::quit);
     if (m_tray) {
         m_tray->setIcon(Icons::trayIcon(count > 0));
@@ -371,10 +515,16 @@ void MainWindow::openSettings()
 
 void MainWindow::showAndFocus()
 {
+    restoreSavedGeometry();
     if (m_tray)
         m_tray->setDockIconVisible(true);
-    show();
-    setWindowState((windowState() & ~Qt::WindowMinimized) | Qt::WindowActive);
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    // The window stays on the virtual desktop or Space it was hidden from; bring it, and the
+    // dialogs it owns, to the one the user is looking at.
+    Desktop::bringToCurrentDesktop(this);
     raise();
     activateWindow();
     m_catalog->rescanInstalled();
@@ -382,23 +532,37 @@ void MainWindow::showAndFocus()
 
 void MainWindow::toggleVisible()
 {
-    if (isVisible() && isActiveWindow())
-        close();
+    if (isVisible() && !isMinimized() && isActiveWindow())
+        hideToTray();
+    else
+        showAndFocus();
+}
+
+void MainWindow::toggleFromTray()
+{
+    if (Desktop::isShown(this))
+        hideToTray();
     else
         showAndFocus();
 }
 
 void MainWindow::hideToTray()
 {
+    saveGeometryState();
+    if (!m_tray) {
+        // No tray yet (it may still be coming at sign-in): keep a way back.
+        showMinimized();
+        return;
+    }
     hide();
-    if (m_tray)
-        m_tray->setDockIconVisible(false);
+    m_tray->setDockIconVisible(false);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     // Without a tray there is no way back to a hidden window: quit instead.
     if (!m_tray) {
+        saveGeometryState();
         QMainWindow::closeEvent(event);
         return;
     }
@@ -420,10 +584,6 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
             m_filter->clear();
         else
             close();
-        return;
-    }
-    if (event->key() == Qt::Key_F5) {
-        m_catalog->refresh();
         return;
     }
     // Typing anywhere goes to the filter.

@@ -15,13 +15,22 @@ and which is the latest, and installs or upgrades one with a click. It runs on W
 - **Installed versions**, best effort: on Windows from Apps > Installed apps (the Uninstall
   registry keys), on macOS from `/Applications` and `~/Applications`. It matches the app's name,
   then the repository's; for anything else, use **… > Match installed app…** on its row.
-- **Upgrade or Install** downloads the file for this computer into the cache, checks its size and
-  SHA-256 against `update.json`, and opens it: the Windows setup runs (and asks for elevation),
-  the macOS disk image opens in Finder. Finish the install there; rrapps notices the new version
-  within a minute.
+- **Upgrade or Install** downloads the file for this computer into rrapps' cache folder (not your
+  Downloads), checks its size and SHA-256 against `update.json`, and opens it: the Windows setup
+  runs (and asks for elevation), the macOS disk image is mounted and its volume opens in Finder.
+  Finish the install there; rrapps notices the new version within a minute, then ejects the disk
+  image and deletes the download.
 - **Phone and other-platform apps** (Android, iOS, or a Windows-only app on a Mac) are listed
   under **Other platforms** with the platforms they are for, and no install button: their row's
   **…** menu has the release page and each platform's download link (to open an APK on a phone).
+- **Repositories without update check**: a repository set up with personal-ai-rules
+  (`.github/personal-rules.yml`) but with no `update.json` is listed under **Without update
+  check**, with its latest release's version and the platforms its files are for (an `.apk` is
+  Android), and no install button. Every row from such a repository shows its stage (early,
+  established) after the name.
+- **Each row** shows one version and a coloured line under it: *✓ Up to date*, *Update
+  available* (with the installed and the new version), *Not installed*, or what the release is
+  for, with the release's age.
 - **Icons**: each row shows its app's icon, found in the repository by rules written for how my
   projects keep them (`resources/<app>.ico`, `icon/<app>-256.png`, `apps/<app>/icons/`,
   Android's `mipmap-*/ic_launcher.png`...; see `src/core/IconRules.h`). The tree is read again
@@ -37,13 +46,13 @@ whose checksum does not match.
 
 Private repositories need a token. In Settings, either:
 
-- give a **fine-grained personal access token** with read-only **Contents** and **Metadata**
-  for all repositories of its owner. A fine-grained token reaches one owner, so add one per
-  owner (the table's **Set token…**), or one for every owner whose public repositories are
-  enough; or
+- give each owner a **fine-grained personal access token** with read-only **Contents** and
+  **Metadata** for all of that owner's repositories (select the owner, **Set token…**). A
+  fine-grained token reaches one user or organisation, so RangelReale and rrgmc need one each;
+  or
 - leave the GitHub CLI's token in use (`gh auth token`, on by default), if `gh` is signed in.
 
-Tokens are kept in Windows Credential Manager (`rrapps:github-token…`) or the macOS login
+Tokens are kept in Windows Credential Manager (`rrapps:github-token:<owner>`) or the macOS login
 keychain (service `rrapps`), never in the settings.
 
 Each refresh (hourly by default, and **Refresh** / F5) costs about 11 GraphQL points per 50

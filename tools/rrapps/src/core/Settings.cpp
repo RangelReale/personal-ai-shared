@@ -65,11 +65,6 @@ QString ownerKey(const QString &owner)
     return QStringLiteral("github-token:") + owner.toLower();
 }
 
-QString defaultKey()
-{
-    return QStringLiteral("github-token");
-}
-
 QString ghCliToken()
 {
     // An app started from Finder or at sign-in does not get the shell's PATH.
@@ -97,7 +92,7 @@ std::function<QString(const QString &)> resolver(const Settings &settings)
 {
     struct Cache {
         QHash<QString, QString> owners;
-        std::optional<QString> fallback;
+        std::optional<QString> gh;
     };
     auto cache = std::make_shared<Cache>();
     const bool useGh = settings.useGhCli;
@@ -107,13 +102,11 @@ std::function<QString(const QString &)> resolver(const Settings &settings)
             it = cache->owners.insert(owner, SecretStore::read(ownerKey(owner)));
         if (!it->isEmpty())
             return *it;
-        if (!cache->fallback) {
-            QString token = SecretStore::read(defaultKey());
-            if (token.isEmpty() && useGh)
-                token = ghCliToken();
-            cache->fallback = token;
-        }
-        return *cache->fallback;
+        if (!useGh)
+            return {};
+        if (!cache->gh)
+            cache->gh = ghCliToken();
+        return *cache->gh;
     };
 }
 

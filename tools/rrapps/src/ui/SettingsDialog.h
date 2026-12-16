@@ -32,8 +32,6 @@ private:
 
     Catalog *m_catalog;
     QTableWidget *m_owners;
-    QLineEdit *m_defaultToken;
-    bool m_clearDefault = false;
     QHash<QString, QString> m_pendingTokens;  // owner -> new token; empty = remove
     QCheckBox *m_useGh;
     QCheckBox *m_archived;

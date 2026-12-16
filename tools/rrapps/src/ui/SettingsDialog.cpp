@@ -4,6 +4,8 @@
 #include "core/Catalog.h"
 #include "core/SecretStore.h"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -35,34 +37,15 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     auto *help = new QLabel(
         tr("rrapps lists the repositories of these users and organisations whose releases carry "
            "update.json. A <b>fine-grained token</b> with read-only <i>Contents</i> and "
-           "<i>Metadata</i> lets it see private ones; it can only reach one owner, so give each "
-           "owner its own token when they differ. Tokens are kept in %1.")
+           "<i>Metadata</i> lets it see private ones. A token reaches only one owner, so each owner "
+           "has its own: select it and <b>Set token…</b>. Tokens are kept in %1.")
             .arg(store.isEmpty() ? tr("memory only") : store),
         github);
     help->setWordWrap(true);
     gl->addWidget(help);
 
-    auto *defaultRow = new QHBoxLayout;
-    m_defaultToken = new QLineEdit(github);
-    m_defaultToken->setEchoMode(QLineEdit::Password);
-    const bool hasDefault = !SecretStore::read(Tokens::defaultKey()).isEmpty();
-    m_defaultToken->setPlaceholderText(hasDefault ? tr("saved; type to replace")
-                                                  : tr("github_pat_… (optional)"));
-    auto *clearDefault = new QPushButton(tr("Clear"), github);
-    clearDefault->setEnabled(hasDefault);
-    connect(clearDefault, &QPushButton::clicked, this, [this, clearDefault] {
-        m_clearDefault = true;
-        m_defaultToken->clear();
-        m_defaultToken->setPlaceholderText(tr("removed when you press OK"));
-        clearDefault->setEnabled(false);
-    });
-    defaultRow->addWidget(new QLabel(tr("Token for every owner:"), github));
-    defaultRow->addWidget(m_defaultToken, 1);
-    defaultRow->addWidget(clearDefault);
-    gl->addLayout(defaultRow);
-
     m_owners = new QTableWidget(0, 2, github);
-    m_owners->setHorizontalHeaderLabels({tr("Owner"), tr("Own token")});
+    m_owners->setHorizontalHeaderLabels({tr("Owner"), tr("Token")});
     m_owners->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_owners->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_owners->verticalHeader()->hide();
@@ -90,7 +73,7 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     connect(setToken, &QPushButton::clicked, this, &SettingsDialog::setOwnerToken);
     connect(clearToken, &QPushButton::clicked, this, &SettingsDialog::clearOwnerToken);
 
-    m_useGh = new QCheckBox(tr("Without a token, use the GitHub CLI's (gh auth token)"), github);
+    m_useGh = new QCheckBox(tr("For an owner without a token, use the GitHub CLI's (gh auth token)"), github);
     m_useGh->setChecked(s.useGhCli);
     gl->addWidget(m_useGh);
     m_archived = new QCheckBox(tr("Include archived repositories"), github);
@@ -101,6 +84,8 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     // Behaviour
     auto *behaviour = new QGroupBox(tr("Behaviour"), this);
     auto *form = new QFormLayout(behaviour);
+    // macOS keeps fields at their size hint by default, which leaves them narrow.
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     m_minutes = new QSpinBox(behaviour);
     m_minutes->setRange(5, 24 * 60);
     m_minutes->setSuffix(tr(" minutes"));
@@ -119,7 +104,10 @@ SettingsDialog::SettingsDialog(Catalog *catalog, QWidget *parent)
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
     layout->addWidget(buttons);
-    resize(560, sizeHint().height());
+    // The wrapped help text makes the height depend on the width, which sizeHint() does not
+    // cover; with Qt 6.10's larger macOS controls a fixed height cut off the buttons.
+    constexpr int width = 560;
+    resize(width, std::max(sizeHint().height(), layout->totalHeightForWidth(width)));
 }
 
 void SettingsDialog::addOwnerRow(const QString &owner)
@@ -200,11 +188,6 @@ void SettingsDialog::accept()
 {
     QStringList errors;
     QString error;
-    if (m_clearDefault && !SecretStore::write(Tokens::defaultKey(), {}, &error))
-        errors << error;
-    const QString defaultToken = m_defaultToken->text().trimmed();
-    if (!defaultToken.isEmpty() && !SecretStore::write(Tokens::defaultKey(), defaultToken, &error))
-        errors << error;
     for (auto it = m_pendingTokens.cbegin(); it != m_pendingTokens.cend(); ++it) {
         if (!SecretStore::write(Tokens::ownerKey(it.key()), it.value(), &error))
             errors << error;

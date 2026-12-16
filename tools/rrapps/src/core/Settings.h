@@ -28,14 +28,13 @@ struct Settings {
 
 namespace Tokens {
 
-// The SecretStore key of an owner's token, and of the token used for every other owner.
+// The SecretStore key of an owner's token.
 QString ownerKey(const QString &owner);
-QString defaultKey();
 
 // The GitHub CLI's token (`gh auth token`), or empty when gh is missing or signed out.
 QString ghCliToken();
 
-// The token for an owner: its own, else the default one, else the GitHub CLI's when allowed.
+// The token for an owner: its own, else the GitHub CLI's when allowed.
 // Reads each source at most once.
 std::function<QString(const QString &owner)> resolver(const Settings &settings);
 

@@ -1,7 +1,11 @@
 #include "Icons.h"
 
 #include <QFont>
+#include <QGuiApplication>
 #include <QHash>
+#include <QIconEngine>
+#include <QPalette>
+#include <QtMath>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -168,6 +172,112 @@ QIcon letterIcon(const QString &name)
     }
     cache.insert(name, icon);
     return icon;
+}
+
+namespace {
+
+// Drawn on a 16 by 16 grid at any size and scale.
+class ToolIconEngine : public QIconEngine
+{
+public:
+    explicit ToolIconEngine(Tool tool) : m_tool(tool) {}
+
+    QIconEngine *clone() const override { return new ToolIconEngine(m_tool); }
+    QString key() const override { return QStringLiteral("rrapps.tool"); }
+    bool isNull() override { return false; }
+
+    void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode, QIcon::State) override
+    {
+        const QPalette palette = QGuiApplication::palette();
+        QColor color = palette.color(QPalette::Active, QPalette::WindowText);
+        if (mode == QIcon::Disabled)
+            color = palette.color(QPalette::Disabled, QPalette::WindowText);
+        else if (mode == QIcon::Selected)
+            color = palette.color(QPalette::Active, QPalette::HighlightedText);
+
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->translate(rect.topLeft());
+        painter->scale(rect.width() / 16.0, rect.height() / 16.0);
+        painter->setPen(QPen(color, 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->setBrush(Qt::NoBrush);
+        draw(painter, color);
+        painter->restore();
+    }
+
+    QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override
+    {
+        return scaledPixmap(size, mode, state, 1.0);
+    }
+
+    QPixmap scaledPixmap(const QSize &size, QIcon::Mode mode, QIcon::State state,
+                         qreal scale) override
+    {
+        QPixmap pixmap(size * scale);
+        pixmap.setDevicePixelRatio(scale);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        paint(&painter, QRect(QPoint(), size), mode, state);
+        return pixmap;
+    }
+
+private:
+    void draw(QPainter *p, const QColor &color) const
+    {
+        switch (m_tool) {
+        case Tool::Refresh: {
+            // Two arrows chasing each other round a circle.
+            const QRectF circle(2.5, 2.5, 11, 11);
+            p->drawArc(circle, 20 * 16, 140 * 16);
+            p->drawArc(circle, 200 * 16, 140 * 16);
+            const auto arrowHead = [p](qreal angle) {
+                const qreal a = qDegreesToRadians(angle);
+                const QPointF tip(8 + 5.5 * qCos(a), 8 - 5.5 * qSin(a));
+                const QPointF along(qSin(a), qCos(a));  // the direction of travel
+                const QPointF out(qCos(a), -qSin(a));
+                p->drawPolyline(QList<QPointF>{tip - 2.4 * along + 2.0 * out, tip,
+                                               tip - 2.4 * along - 2.0 * out});
+            };
+            arrowHead(20);
+            arrowHead(200);
+            break;
+        }
+        case Tool::Settings: {
+            // A gear.
+            QPainterPath gear;
+            constexpr int Teeth = 8;
+            for (int i = 0; i < Teeth * 4; ++i) {
+                const qreal r = (i % 4 == 0 || i % 4 == 1) ? 6.5 : 4.9;
+                const qreal a = qDegreesToRadians((i - 0.5) * 360.0 / (Teeth * 4) + 5.625);
+                const QPointF pt(8 + r * qCos(a), 8 + r * qSin(a));
+                if (i == 0)
+                    gear.moveTo(pt);
+                else
+                    gear.lineTo(pt);
+            }
+            gear.closeSubpath();
+            p->drawPath(gear);
+            p->drawEllipse(QPointF(8, 8), 2, 2);
+            break;
+        }
+        case Tool::More:
+            // Three dots, as on macOS's "more" buttons.
+            p->setPen(Qt::NoPen);
+            p->setBrush(color);
+            for (const qreal x : {3.5, 8.0, 12.5})
+                p->drawEllipse(QPointF(x, 8), 1.4, 1.4);
+            break;
+        }
+    }
+
+    Tool m_tool;
+};
+
+} // namespace
+
+QIcon toolIcon(Tool tool)
+{
+    return QIcon(new ToolIconEngine(tool));
 }
 
 } // namespace Icons
