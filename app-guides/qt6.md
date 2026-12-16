@@ -65,6 +65,11 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Plain-English status lines** beat terse columns: one line for the version, one coloured line
   for the state ("Update available", "✓ Up to date").
 
+- **Slow work off the UI thread** (walking folders): `QThread::create` with a lambda and a
+  shared `std::atomic_bool` to cancel, reporting back on `QThread::finished` (rrapps
+  `LocalClones::Scanner`). It needs only Qt Core, not Qt Concurrent; the owner's destructor sets
+  the flag and waits.
+
 ## Strings and shortcuts
 
 - **Non-ASCII in `tr()`:** keep symbols out of the translated string
