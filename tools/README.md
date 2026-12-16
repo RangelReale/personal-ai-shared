@@ -34,8 +34,10 @@ and release. Nothing outside `tools/` depends on a tool.
 2. Add it to the table above and to the root `README.md`.
 3. For a Qt desktop tool, copy `.github/workflows/tool-rrapps.yml` to `tool-<tool>.yml` and change
    the tool name; follow `rrapps`' layout (`CMakeLists.txt` takes `<TOOL>_VERSION`, `cpack` makes
-   `<tool>-<version>-win64.exe` and `<tool>-<version>-macos.dmg`, `scripts/release-macos.sh` signs
-   and notarises).
+   `<tool>-<version>-win64.exe` and `<tool>-<version>-macos.dmg`, `scripts/release-macos.sh
+   <version>` signs and notarises, reading `NOTARY_KEY`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`).
+4. Let the repository's `release` environment (which holds the macOS signing secrets) admit
+   `<tool>/v*` tags.
 
 ## Releasing a tool
 
