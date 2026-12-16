@@ -10,16 +10,6 @@ app that uses one module builds and downloads nothing for the others.
 |---|---|---|
 | [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)), Dart/Flutter ([usage](dart/update-check/README.md)) |
 
-## Tools
-
-Standalone programs for my own use live in [`tools/`](tools/README.md), each with its own build,
-version (tags `<tool>/vX.Y.Z`) and release. They use the modules from the same checkout and are
-not part of the library's version.
-
-| Tool | What it does |
-|---|---|
-| [`rrapps`](tools/rrapps/README.md) | tray app (Windows, macOS) listing my apps that publish `update.json`, with the installed and latest version, and a button to install or upgrade |
-
 ## App guides
 
 [`app-guides/`](app-guides/README.md) keeps what I learned building one kind of app, so the next

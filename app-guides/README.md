@@ -14,7 +14,7 @@ Agents: read the guide for the kind of app you are building or changing, before 
   lessons a project had to learn on top of them.
 - **Each lesson says why**, in a line: the symptom it fixes, so a later Qt or OS version can be
   checked against it.
-- **Point at a working example** (a file in `tools/` or another of my repositories) instead of
+- **Point at a working example** (a file in one of my app repositories) instead of
   pasting long code.
 - Add a lesson to the guide in the same change that learns it.
 

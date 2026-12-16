@@ -17,7 +17,5 @@ local/
 /android/**/build/
 /dart/**/.dart_tool/
 /dart/**/pubspec.lock
-/tools/*/build/
-/tools/*/dist/
 .idea/
 *.iml
