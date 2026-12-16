@@ -134,6 +134,11 @@ MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
         if (isHidden() && m_tray)
             m_tray->showMessage(QStringLiteral("rrapps"), tr("Could not install: %1").arg(error));
     });
+    connect(m_installer, &Installer::cleanedUp, this, [this](const QString &id) {
+        m_messages.remove(id);
+        if (AppRow *row = m_rows.value(id))
+            row->setMessage({}, false);
+    });
     connect(m_installer, &Installer::launched, this, [this](const QString &id, const QString &) {
         m_messages.insert(id, {tr("The installer is open; finish it there."), false});
         if (AppRow *row = m_rows.value(id))

@@ -1,6 +1,7 @@
 // Desktop::centredOnWindow: a dialog is centred on its window and kept inside the free area
 // of that window's screen, also on a screen left of the primary one, at negative coordinates.
 #include "ui/Desktop.h"
+#include "ui/SetupFile.h"
 
 #include <QTest>
 
@@ -40,6 +41,43 @@ private slots:
         QTest::newRow("larger than the screen keeps its corner")
             << QRect(-2560, 0, 2560, 1032) << QSize(3000, 1200) << frame << left
             << QPoint(-2560, 0);
+    }
+
+    void mountPointFromPlist()
+    {
+        // What `hdiutil attach -plist` prints, shortened: the partition map entries have no
+        // mount point, the volume has one.
+        // No raw string literal: moc cannot parse one, and the test class would lose its meta-object.
+        const QByteArray plist =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+            "<plist version=\"1.0\">\n"
+            "<dict>\n"
+            "    <key>system-entities</key>\n"
+            "    <array>\n"
+            "        <dict>\n"
+            "            <key>content-hint</key>\n"
+            "            <string>GUID_partition_scheme</string>\n"
+            "            <key>dev-entry</key>\n"
+            "            <string>/dev/disk4</string>\n"
+            "        </dict>\n"
+            "        <dict>\n"
+            "            <key>content-hint</key>\n"
+            "            <string>Apple_HFS</string>\n"
+            "            <key>dev-entry</key>\n"
+            "            <string>/dev/disk4s1</string>\n"
+            "            <key>mount-point</key>\n"
+            "            <string>/Volumes/favdir 1.13.1</string>\n"
+            "            <key>volume-kind</key>\n"
+            "            <string>hfs</string>\n"
+            "        </dict>\n"
+            "    </array>\n"
+            "</dict>\n"
+            "</plist>\n";
+        QCOMPARE(SetupFile::mountPointFromPlist(plist), QString("/Volumes/favdir 1.13.1"));
+        QCOMPARE(SetupFile::mountPointFromPlist("<plist><dict><key>a</key><string>b</string></dict></plist>"),
+                 QString());
+        QCOMPARE(SetupFile::mountPointFromPlist("not xml"), QString());
     }
 
     void centredOnWindow()

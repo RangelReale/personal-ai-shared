@@ -68,6 +68,7 @@ qt_add_library(rrapps_ui STATIC
     src/ui/Desktop.h src/ui/Desktop.cpp
     src/ui/Icons.h src/ui/Icons.cpp
     src/ui/Installer.h src/ui/Installer.cpp
+    src/ui/SetupFile.h src/ui/SetupFile.cpp
     src/ui/LoginItem.h
     src/ui/MainWindow.h src/ui/MainWindow.cpp
     src/ui/SettingsDialog.h src/ui/SettingsDialog.cpp
@@ -77,7 +78,7 @@ target_link_libraries(rrapps_ui PUBLIC rrapps_core Qt6::Widgets)
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(rrapps_ui PRIVATE src/ui/TrayIcon_mac.mm src/ui/LoginItem_mac.mm
-        src/ui/Desktop_mac.mm)
+        src/ui/Desktop_mac.mm src/ui/SetupFile_mac.cpp)
     set_source_files_properties(src/ui/TrayIcon_mac.mm src/ui/LoginItem_mac.mm
         src/ui/Desktop_mac.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
     target_link_libraries(rrapps_ui PUBLIC "-framework AppKit" "-framework ServiceManagement")
@@ -85,10 +86,12 @@ else()
     target_sources(rrapps_ui PRIVATE src/ui/TrayIcon.cpp)
 endif()
 if(WIN32)
-    target_sources(rrapps_ui PRIVATE src/ui/LoginItem_win.cpp src/ui/Desktop_win.cpp)
+    target_sources(rrapps_ui PRIVATE src/ui/LoginItem_win.cpp src/ui/Desktop_win.cpp
+        src/ui/SetupFile_other.cpp)
     target_link_libraries(rrapps_ui PUBLIC Ole32 Dwmapi)
 elseif(NOT APPLE)
-    target_sources(rrapps_ui PRIVATE src/ui/LoginItem_none.cpp src/ui/Desktop_none.cpp)
+    target_sources(rrapps_ui PRIVATE src/ui/LoginItem_none.cpp src/ui/Desktop_none.cpp
+        src/ui/SetupFile_other.cpp)
 endif()
 
 qt_add_executable(rrapps WIN32 MACOSX_BUNDLE

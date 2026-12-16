@@ -15,10 +15,11 @@ and which is the latest, and installs or upgrades one with a click. It runs on W
 - **Installed versions**, best effort: on Windows from Apps > Installed apps (the Uninstall
   registry keys), on macOS from `/Applications` and `~/Applications`. It matches the app's name,
   then the repository's; for anything else, use **… > Match installed app…** on its row.
-- **Upgrade or Install** downloads the file for this computer into the cache, checks its size and
-  SHA-256 against `update.json`, and opens it: the Windows setup runs (and asks for elevation),
-  the macOS disk image opens in Finder. Finish the install there; rrapps notices the new version
-  within a minute.
+- **Upgrade or Install** downloads the file for this computer into rrapps' cache folder (not your
+  Downloads), checks its size and SHA-256 against `update.json`, and opens it: the Windows setup
+  runs (and asks for elevation), the macOS disk image is mounted and its volume opens in Finder.
+  Finish the install there; rrapps notices the new version within a minute, then ejects the disk
+  image and deletes the download.
 - **Phone and other-platform apps** (Android, iOS, or a Windows-only app on a Mac) are listed
   under **Other platforms** with the platforms they are for, and no install button: their row's
   **…** menu has the release page and each platform's download link (to open an APK on a phone).
