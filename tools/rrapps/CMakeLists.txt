@@ -116,6 +116,9 @@ set_target_properties(rrapps PROPERTIES
 qt_add_executable(make_icons EXCLUDE_FROM_ALL tools/make_icons.cpp)
 target_link_libraries(make_icons PRIVATE rrapps_ui)
 
+qt_add_executable(make_screenshot EXCLUDE_FROM_ALL tools/make_screenshot.cpp)
+target_link_libraries(make_screenshot PRIVATE rrapps_ui)
+
 # Copy the Qt runtime next to the executable so it runs from the build tree.
 if(WIN32)
     add_custom_command(TARGET rrapps POST_BUILD

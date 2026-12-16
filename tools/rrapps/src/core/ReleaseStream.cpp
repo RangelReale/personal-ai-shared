@@ -19,14 +19,18 @@ QString displayName(const QString &repo, const QString &stream, const QStringLis
     if (!stream.isEmpty())
         return stream.section(QLatin1Char('/'), -1);
     static const QRegularExpression re(QStringLiteral(R"(^(.+?)[-_]v?\d+\.\d+\.\d+)"));
+    // pianomachine-setup-1.26.0.exe names the app pianomachine.
+    static const QRegularExpression packaging(QStringLiteral(R"([-_](setup|installer|install)$)"),
+                                              QRegularExpression::CaseInsensitiveOption);
     QString common;
     for (const QString &name : assetNames) {
         const QRegularExpressionMatch m = re.match(name);
         if (!m.hasMatch())
             return repo;
+        const QString prefix = m.captured(1).remove(packaging);
         if (common.isEmpty())
-            common = m.captured(1);
-        else if (common != m.captured(1))
+            common = prefix;
+        else if (common != prefix)
             return repo;
     }
     return common.isEmpty() ? repo : common;

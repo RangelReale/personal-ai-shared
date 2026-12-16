@@ -33,6 +33,12 @@ namespace {
 constexpr int InstalledScanMs = 60 * 1000;
 constexpr int MaxTrayUpdates = 10;
 
+// "1 app", "3 apps": rrapps ships no translations, so %n plurals would show "app(s)".
+QString count(qsizetype n, const QString &one, const QString &many)
+{
+    return (n == 1 ? one : many).arg(n);
+}
+
 } // namespace
 
 MainWindow::MainWindow(Catalog *catalog, Installer *installer, QWidget *parent)
@@ -247,7 +253,7 @@ void MainWindow::updateStatus()
     }
     QStringList parts;
     if (m_catalog->lastRefresh().isValid()) {
-        parts << tr("%n app(s)", nullptr, int(m_catalog->apps().size()))
+        parts << count(m_catalog->apps().size(), tr("%1 app"), tr("%1 apps"))
               << tr("checked at %1").arg(QLocale().toString(m_catalog->lastRefresh().time(),
                                                             QLocale::ShortFormat));
     }
@@ -259,7 +265,8 @@ void MainWindow::updateStatus()
     if (noToken)
         parts << tr("<a href='settings'>add a GitHub token in Settings</a>");
     else if (!errors.isEmpty())
-        parts << tr("<a href='errors'>%n problem(s)</a>", nullptr, int(errors.size()));
+        parts << count(errors.size(), tr("<a href='errors'>%1 problem</a>"),
+                       tr("<a href='errors'>%1 problems</a>"));
     m_status->setText(parts.join(QStringLiteral(" · ")));
 }
 
@@ -288,7 +295,7 @@ void MainWindow::updateTray()
     m_trayMenu->addAction(tr("Quit"), qApp, &QApplication::quit);
     if (m_tray) {
         m_tray->setIcon(Icons::trayIcon(count > 0));
-        m_tray->setToolTip(count > 0 ? tr("rrapps: %n update(s)", nullptr, count)
+        m_tray->setToolTip(count > 0 ? ::count(count, tr("rrapps: %1 update"), tr("rrapps: %1 updates"))
                                      : QStringLiteral("rrapps"));
     }
 }
@@ -301,7 +308,7 @@ void MainWindow::notifyNewUpdates()
     QStringList lines;
     for (const AppEntry &app : fresh)
         lines << QStringLiteral("%1 %2").arg(app.name, app.manifest.version);
-    m_tray->showMessage(tr("%n update(s) available", nullptr, int(fresh.size())),
+    m_tray->showMessage(count(fresh.size(), tr("%1 update available"), tr("%1 updates available")),
                         lines.join(QStringLiteral(", ")));
 }
 

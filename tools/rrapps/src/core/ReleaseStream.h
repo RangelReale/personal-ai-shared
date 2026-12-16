@@ -17,7 +17,8 @@ struct Tag {
 std::optional<Tag> parseTag(const QString &tag);
 
 // The shown name: the stream's last part when there is a stream, else the prefix that every
-// download shares before -<version> (favdir-1.2.0-win64.exe gives favdir), else the repository.
+// download shares before -<version> (favdir-1.2.0-win64.exe gives favdir; a -setup or
+// -installer before the version is dropped), else the repository.
 QString displayName(const QString &repo, const QString &stream, const QStringList &assetNames);
 
 } // namespace ReleaseStream

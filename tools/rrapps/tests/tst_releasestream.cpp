@@ -47,6 +47,9 @@ private slots:
         QCOMPARE(displayName("karaokemachine", "",
                              {"KaraokeMachine-1.34.0-setup.exe", "KaraokeMachine-1.34.0.dmg"}),
                  QStringLiteral("KaraokeMachine"));
+        QCOMPARE(displayName("pianomachine", "",
+                             {"pianomachine-setup-1.26.0.exe", "pianomachine-1.26.0.dmg"}),
+                 QStringLiteral("pianomachine"));
         QCOMPARE(displayName("repo", "", {"a-1.0.0.exe", "b-1.0.0.dmg"}), QStringLiteral("repo"));
         QCOMPARE(displayName("repo", "", {"setup.exe"}), QStringLiteral("repo"));
         QCOMPARE(displayName("repo", "", {}), QStringLiteral("repo"));

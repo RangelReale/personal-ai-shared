@@ -1,5 +1,5 @@
-// Writes resources/rrapps.ico (Windows) and resources/rrapps.icns (macOS) from the icon drawn
-// in src/ui/Icons.cpp. Run it after changing the drawing and commit the output:
+// Writes resources/rrapps.ico (Windows), resources/rrapps.icns (macOS) and rrapps-256.png (the
+// README, and the icon rrapps finds for its own listing) from the icon drawn in src/ui/Icons.cpp. Run it after changing the drawing and commit the output:
 //
 //   cmake --build --preset windows --target make_icons
 //   build/windows/bin/Release/make_icons resources
@@ -118,7 +118,9 @@ int main(int argc, char *argv[])
         std::fprintf(stderr, "output folder %s does not exist\n", qPrintable(out.path()));
         return 1;
     }
-    const bool ok = write(out.filePath(QStringLiteral("rrapps.ico")), ico())
+    QByteArray preview = png(256);
+    const bool ok = write(out.filePath(QStringLiteral("rrapps-256.png")), preview)
+                    && write(out.filePath(QStringLiteral("rrapps.ico")), ico())
                     && write(out.filePath(QStringLiteral("rrapps.icns")), icns());
     return ok ? 0 : 1;
 }
