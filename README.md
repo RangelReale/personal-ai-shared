@@ -15,6 +15,11 @@ app that uses one module builds and downloads nothing for the others.
 [`app-guides/`](app-guides/README.md) keeps what I learned building one kind of app, so the next
 one starts with it: [Qt 6 desktop apps](app-guides/qt6.md) so far.
 
+## Claude skill backups
+
+[`claude-skills/`](claude-skills/README.md) keeps backup copies of my local Claude Code skills. They
+do not run from here; a skill is copied to a machine to use it.
+
 ## Layout
 
 Language comes first, so each folder is an ordinary project for its build tool. The root of each

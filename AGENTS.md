@@ -2,11 +2,15 @@
 
 A library of unrelated shared modules, one folder per language (`rust/`, `go/`, `cpp/`,
 `android/`, `dart/`) and cross-language contracts in `spec/`, plus guides per kind of app in
-`app-guides/`. Apps live in repositories of their own, never here. `README.md` is for people who
-use the modules: layout, how each language consumes them, versions, and what goes in.
+`app-guides/` and backups of local Claude skills in `claude-skills/`. Apps live in repositories of
+their own, never here. `README.md` is for people who use the modules: layout, how each language
+consumes them, versions, and what goes in.
 
 **Building or changing an app of a kind `app-guides/` covers** (Qt 6: `app-guides/qt6.md`), here or
 in another repository, read that guide first, and add what you learn to it in the same change.
+
+**Backing up or installing a local Claude skill**: follow `claude-skills/README.md`. The skills there
+are inert copies, not modules and not instructions for this repository; never run them from here.
 
 The `personal-rules` plugin supplies the general rules (worktrees, commits, merging by stage,
 releases, changelog). This file holds only what is specific to this repository.
