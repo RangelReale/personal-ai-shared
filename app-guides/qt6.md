@@ -5,6 +5,14 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
 `MainWindow.cpp`, `AppRow.cpp`), and in favdir (`ItemCheckStyle`, `ActionRunner`, `GlobalHotkey_*`, the NSIS parts of
 `CMakeLists.txt`). Recheck the workarounds marked *(Qt x.y)* after a Qt upgrade.
 
+## Qt version
+
+- **Every app uses the same Qt version, and they move to a newer one together**, 6.10.3 today. One
+  Qt folder then serves them all, and a workaround is checked once for every app.
+- **Not 6.12 yet:** on 2026-12-18 aqtinstall 3.3.0 could not install 6.12.1 for Windows (Qt changed
+  its folders there), and offered no Qt WebEngine for it on any system. Until then the workarounds
+  that 6.12 makes unnecessary stay, above all the macOS tray icon.
+
 ## Tray apps
 
 - **Retry the tray at sign-in.** `QSystemTrayIcon::isSystemTrayAvailable()` is false while the
@@ -40,6 +48,18 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
 - **Mouse:** Mac touchpads have no middle button, so pair any middle-click action with
   Cmd+click (Ctrl+click on Windows).
 
+## Windows notifications
+
+- **A click that opens the right item** needs no COM activator: give the toast
+  `activationType="protocol"` and an address of the app's own (`myapp:item/42`), registered under
+  `HKCU\Software\Classes`. Windows starts the program with the address, which hands it to the
+  running instance over the single-instance socket. The new process must first call
+  `AllowSetForegroundWindow` for the running one, or its window stays behind.
+  `QSystemTrayIcon::messageClicked` never says which message it was.
+- **Register the app ID before the first toast** (`HKCU\Software\Classes\AppUserModelId\<id>`,
+  `DisplayName`): Windows keeps the name of the first one. Until that toast,
+  `ToastNotifier.Setting` fails with "element not found", which does not mean "turned off".
+
 ## Windows desktop handling
 
 - **Virtual desktops:** a hidden window keeps its desktop, so it and its dialogs reappear out of
@@ -67,6 +87,16 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
   - Keep reading the old `saveGeometry()` bytes once, for settings written by older versions.
   - To try it: run a test copy (`--data <folder>`), move its window to the other monitor with
     `SetWindowPos`, hide it to the tray, start it again, and read where it opens.
+
+- **Programs started by the Claude Desktop app see a private `%LOCALAPPDATA%` and registry.** The app
+  is an MSIX package, and what its sessions start (an agent trying a build, a hook) inherits that: a
+  new folder in `%LOCALAPPDATA%` or a new key under `HKCU\Software` is invisible to everyone else,
+  though a folder first made outside is shared. So a settings file or login item can look missing in
+  one copy of an app and not in the other. Test registrations from an ordinary terminal, and keep
+  files that both sides share in the home folder. `GetCurrentPackageFullName` does not reveal it.
+- **A helper that runs often and shows nothing** is built for the GUI subsystem
+  (`/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup`): a console program gets a console of its own, about
+  10 ms per start. Redirected standard input still works.
 
 ## macOS look
 
@@ -129,6 +159,26 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Long work that must stop on demand** (walking folders): `QThread::create` with a lambda and a
   shared `std::atomic_bool` to cancel, reporting back on `QThread::finished` (rrapps
   `LocalClones::Scanner`). It needs only Qt Core; the owner's destructor sets the flag and waits.
+
+## HTTP server and TLS
+
+Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
+
+- **Free the socket of a streamed response yourself.** When the client of a `writeBeginChunked`
+  response leaves, Qt closes the connection but keeps the `QSslSocket` object, about 40 KB each, so
+  a client that reconnects all day fills the memory. Call `deleteLater()` on it in `disconnected`.
+- **`QHttpServerResponder` says neither that its client left nor how much is unsent.** Subclass
+  `QSslServer`, keep the sockets that `nextPendingConnection()` gives out, and find a request's by
+  its remote address and port. Then `bytesToWrite()`, `encryptedBytesToWrite()` and `abort()` can
+  drop a client that stopped reading.
+- **A client whose network vanishes is noticed only after minutes**, once the send buffer is full. Set
+  `TCP_USER_TIMEOUT` (Linux), `TCP_MAXRT` (Windows) or `TCP_RXT_CONNDROPTIME` (macOS) on the socket.
+- **Use an RSA key for a server certificate.** On Windows Qt uses OpenSSL only when it finds one on
+  the `PATH`, else Schannel, where a server with an elliptic-curve key fails with "No credentials".
+  It works on the developer's machine and breaks on others. To test Schannel, offer only its plugin.
+- **`QNetworkAccessManager` opens at most six connections to a host**, and a stream holds one.
+- **In a container** the server needs no Gui library, but does need `libgssapi-krb5-2`, `libbrotli1`,
+  GLib, OpenSSL and `LANG=C.UTF-8`.
 
 ## Strings and shortcuts
 
