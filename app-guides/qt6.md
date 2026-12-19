@@ -122,11 +122,22 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Space:** give the window `NSWindowCollectionBehaviorMoveToActiveSpace`, so showing it from the
   tray brings it to the current Space.
 
+## How long the user is away
+
+- **Windows:** `GetLastInputInfo` against `GetTickCount`, subtracted in 32 bits: the count starts
+  again after 49.7 days.
+- **macOS:** read `HIDIdleTime` of `IOHIDSystem` from IOKit, after `CGSessionCopyCurrentDictionary`
+  says that the user has the screen. Not `CGEventSourceSecondsSinceLastEventType`: in a process that
+  cannot reach the window server it never returns (macOS 27.3), and the app freezes with it.
+
 ## Layout and widgets
 
 - **`QFormLayout`:** set `AllNonFixedFieldsGrow`; macOS keeps fields at their size hint otherwise.
   A row added with a layout instead of a widget gets no buddy, so its label shows the `&`: call
   `setBuddy` on the label yourself.
+- **A widget deletes its children before its own connections end**, so a child that signals while it
+  goes (a tab bar, a stack) still reaches the owner's slots, whose members are gone by then.
+  Disconnect such children, or delete them, in the owner's destructor.
 - **Dialogs with wrapped text:** size the height with `layout->totalHeightForWidth(width)`;
   `sizeHint()` ignores wrapping, and Qt 6.10's larger macOS controls then cut off the buttons.
 - **Aligned columns in rows:** fixed widths, and `QSizePolicy::setRetainSizeWhenHidden(true)` on a
@@ -159,6 +170,8 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Long work that must stop on demand** (walking folders): `QThread::create` with a lambda and a
   shared `std::atomic_bool` to cancel, reporting back on `QThread::finished` (rrapps
   `LocalClones::Scanner`). It needs only Qt Core; the owner's destructor sets the flag and waits.
+- **`QProcess::write()` only queues on Unix** until that process object gets its turn. Code that then
+  waits for something else leaves it unsent: call `waitForBytesWritten()` first.
 
 ## HTTP server and TLS
 
@@ -177,6 +190,10 @@ Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
   the `PATH`, else Schannel, where a server with an elliptic-curve key fails with "No credentials".
   It works on the developer's machine and breaks on others. To test Schannel, offer only its plugin.
 - **`QNetworkAccessManager` opens at most six connections to a host**, and a stream holds one.
+- **A server stops accepting at 30 unfinished TLS handshakes**, the default of
+  `maxPendingConnections`, and every new client hangs until one of them is given up (5 s each). Set
+  it far above a limit of your own, and count connections in `incomingConnection()`: `QSslServer`
+  tells of one only after its handshake.
 - **In a container** the server needs no Gui library, but does need `libgssapi-krb5-2`, `libbrotli1`,
   GLib, OpenSSL and `LANG=C.UTF-8`.
 
