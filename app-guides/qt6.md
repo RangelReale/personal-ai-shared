@@ -37,6 +37,13 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
   shown from hidden after the monitor setup changed (see "Window geometry" below).
 - **Save the geometry when hiding to the tray**, not only in `closeEvent`: a tray app is quit from
   the tray menu while hidden.
+- **Minimise to the tray (Windows): hide instead of minimising, not after it.** Hiding on
+  `WindowStateChange` cuts the system's minimise animation short, which most likely left a picture
+  of the window above all others that outlived the app *(Windows 11 26H2; seen once, not
+  reproduced)*. Take `WM_SYSCOMMAND` with `SC_MINIMIZE` in `QWidget::nativeEvent()`, hide, and
+  return true. An application-wide `QAbstractNativeEventFilter` did not get it *(Qt 6.10.3)*, and
+  offscreen tests cannot show that, so try it once on the real desktop. See High Raven's
+  `MainWindow::nativeEvent()`.
 - **macOS Dock click:** handle the reopen Apple event (`kAEReopenApplication`), not
   `ApplicationActive`, which launching also sends.
 - **Processes the app starts (Windows)** inherit its environment from sign-in, which goes stale when
