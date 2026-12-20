@@ -144,6 +144,10 @@ The default Qt window looks like Windows on a Mac. To make it look native:
   button some rows hide, so the columns still line up.
 - **Long text in a row:** a `QLabel` subclass that paints `fontMetrics().elidedText(...)`; a plain
   label widens the window instead.
+- **A `QListView` whose row heights depend on the width:** `setResizeMode(Adjust)` is not enough. A
+  top-to-bottom list lays its rows out again only when its *height* changes, so dragging a splitter
+  leaves them lying over each other. Override `resizeEvent()` and call
+  `scheduleDelayedItemsLayout()` when the width changed; test with a resize of the width alone.
 - **Plain-English status lines** beat terse columns: one line for the version, one coloured line
   for the state ("Update available", "✓ Up to date").
 
