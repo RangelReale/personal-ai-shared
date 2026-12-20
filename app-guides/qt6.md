@@ -228,6 +228,12 @@ Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
 - **Platform code you cannot build locally** (macOS `.mm` on a Windows machine) is first compiled
   by the release; read it once more before tagging, for MSVC-only habits such as `append({...})`
   that another compiler finds ambiguous.
+- **`QTRY_*` and `qWaitFor()` sleep for up to 10 ms after each pass of the event loop** *(Qt 6.10)*.
+  With both ends of a connection in the test's thread, every step of it waits for that sleep: test
+  functions with a TLS server and its client took 0.5 s in place of 0.14. Redefine `QTRY_LOOP_IMPL`
+  in a header that tests include in place of `<QTest>`, with a loop that calls
+  `processEvents(AllEvents | WaitForMoreEvents)` under a 10 ms wake-up timer. Include it above the
+  first `QTRY_*`: a file that includes it too late still compiles, and waits in Qt's way.
 
 ## Windows setup (NSIS through CPack)
 
