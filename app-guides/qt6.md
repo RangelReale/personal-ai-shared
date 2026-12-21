@@ -234,6 +234,10 @@ Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
   in a header that tests include in place of `<QTest>`, with a loop that calls
   `processEvents(AllEvents | WaitForMoreEvents)` under a 10 ms wake-up timer. Include it above the
   first `QTRY_*`: a file that includes it too late still compiles, and waits in Qt's way.
+- **On macOS a refused TCP connect to the computer's own address can report connected**
+  *(Qt 6.10, macOS 27)*: `waitForConnected()` returns true with a null `peerAddress()` and a
+  `peerPort()` of 0, where `nc` is refused. A test that checks something is not reachable counts a
+  connection only when `peerPort()` is the port it asked for, and first checks a free port.
 
 ## Windows setup (NSIS through CPack)
 
