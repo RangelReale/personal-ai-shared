@@ -94,6 +94,25 @@ in [rrapps](https://github.com/rrgmc/rrapps)' `src/ui/` (`Desktop*`, `TrayIcon*`
   - Keep reading the old `saveGeometry()` bytes once, for settings written by older versions.
   - To try it: run a test copy (`--data <folder>`), move its window to the other monitor with
     `SetWindowPos`, hide it to the tray, start it again, and read where it opens.
+- **A window hidden to the tray comes back on the wrong monitor after its monitor returns.** A
+  monitor switched off (a real power-off, not standby) or taken by a KVM switch leaves Windows. The
+  screens left are laid out again from (0,0), and a window that overlaps none of them, hidden or
+  shown, is pushed onto them, against their edge. When the monitor returns, Windows 11 moves back
+  the shown windows but not the hidden ones, so the tray app shows on the other monitor at the next
+  hotkey (after a KVM switch) or at the edge where it was pushed (after `DisplaySwitch`)
+  *(Windows 11 26H2)*. Only a window that no longer overlaps any screen moves: with a
+  2560-wide second monitor, one at x > 2560 on a wider primary. Seen in rrapps and mirantepages.
+  - Keep `normalGeometry()` and the maximised and full-screen state when hiding, with the other
+    windows hidden along, and set them again before showing, when a screen holds the rectangle's
+    centre (`QGuiApplication::screenAt()`). `setGeometry()` ends the maximised state, so set the
+    state after it. Qt follows the system's moves of a hidden window, so the new geometry is a real
+    move. See mirantepages' `MainWindow::bringToFront()`.
+  - Not `restoreGeometry()`: it finds the screen by its index in `QGuiApplication::screens()`,
+    which changes when a monitor leaves and returns, and then refuses a screen of another width or
+    moves the window onto it *(Qt 6.10.3)*.
+  - To try it: put the window right of the second monitor's width on the primary, hide it to the
+    tray, run `DisplaySwitch.exe /external` (only the second screen) and then `/extend`, and show
+    it again.
 
 - **Programs started by the Claude Desktop app see a private `%LOCALAPPDATA%` and registry.** The app
   is an MSIX package, and what its sessions start (an agent trying a build, a hook) inherits that: a
