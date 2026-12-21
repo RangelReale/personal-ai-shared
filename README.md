@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" alt="personal-ai-shared icon: one shared core linked to a module in each language" width="96" align="right">
+
 # personal-ai-shared
 
 A library of small, unrelated modules that several of my apps share, in each language the apps
