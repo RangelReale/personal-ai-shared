@@ -253,6 +253,13 @@ Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
   in a header that tests include in place of `<QTest>`, with a loop that calls
   `processEvents(AllEvents | WaitForMoreEvents)` under a 10 ms wake-up timer. Include it above the
   first `QTRY_*`: a file that includes it too late still compiles, and waits in Qt's way.
+- **A `QTRY_*` that fails waits up to twice its limit again before it reports** *(Qt 6.10,
+  `QTRY_TIMEOUT_DEBUG_IMPL`)*. A long wait that fails then outlives ctest's limit, and shows only as
+  a ctest timeout with no message; a short limit (5 s) that suits an idle machine fails on a busy
+  one. Redefine `QTRY_IMPL` as well as `QTRY_LOOP_IMPL`: give every wait for a condition a floor
+  (30 s, scaled by one setting for sanitizer builds), pass each test its ctest limit from CMake, and
+  fail a wait at once, with what it waited for, when it would run past that limit less a margin.
+  A test that checks timing measures it itself, never through a `QTRY_*` limit.
 - **On macOS a refused TCP connect to the computer's own address can report connected**
   *(Qt 6.10, macOS 27)*: `waitForConnected()` returns true with a null `peerAddress()` and a
   `peerPort()` of 0, where `nc` is refused. A test that checks something is not reachable counts a
