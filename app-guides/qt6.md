@@ -174,6 +174,18 @@ The default Qt window looks like Windows on a Mac. To make it look native:
   top-to-bottom list lays its rows out again only when its *height* changes, so dragging a splitter
   leaves them lying over each other. Override `resizeEvent()` and call
   `scheduleDelayedItemsLayout()` when the width changed; test with a resize of the width alone.
+- **The mouse wheel over a tab bar is different in each style.** Seen with Qt 6.10.3: Fusion goes to
+  another *tab* by the wheel and scrolls by a sideways swipe; the macOS style ignores both, as it
+  answers 0 to `SH_TabBar_AllowWheelScrolling`. To scroll the tabs in every style, and never change
+  the current one, filter `QEvent::Wheel` on the `QTabBar`, take the larger of the two axes of
+  `angleDelta()`, add up to 120 for one tab, and always accept the event. Qt has no call to scroll a
+  tab bar: `click()` its arrows, the `QToolButton` children `ScrollLeftButton` and
+  `ScrollRightButton`, which are disabled at the ends (High Raven `TabWheel`, mirantepages
+  `TabStrip`, ecapplog `TabWidget`).
+- **A button that lists all tabs,** for when they do not fit: show it while `ScrollRightButton` is not
+  hidden. Look at that on the bar's `Paint` and act queued, as the button changes the bar's room.
+  In a `QTabWidget` it is the corner widget, which gets room only while it is visible: show it first,
+  then call `setCornerWidget()`, which lays the tabs out again (High Raven `TabList`).
 - **Plain-English status lines** beat terse columns: one line for the version, one coloured line
   for the state ("Update available", "✓ Up to date").
 
