@@ -83,8 +83,11 @@ seen: recheck it on a newer one.
 - **macOS can refuse to activate an app at its start.** Its window then opens behind the others, also
   with `orderFrontRegardless()`, and without a Dock icon nobody finds it. Give the window the level
   `.floating` until the app is active *(macOS 27.3; AI Account Switch `showInFront`)*.
-- **A link brings the app's normal windows forward,** because `open` activates the app before it gets the
-  link. Put them behind the previous app again if only a small panel should appear.
+- **A link brings the app's normal windows forward,** because `open` activates the app about 50 ms before it
+  gets the link, and AppKit raises the window that had the keyboard before. Putting it back afterwards
+  flashes. In `applicationWillResignActive`, give the keyboard to an invisible window, and set
+  `canBecomeKey` to false for the others until the user clicks or opens them. Otherwise AppKit also raises
+  one when a panel with the keyboard closes *(macOS 27.3; AI Account Switch `StandardWindow`)*.
 - **To bring another app forward,** call `unhide()`, `NSApp.yieldActivation(to:)` and
   `activate(from:options:)`. Only the active app can pass the focus on. It needs macOS 14, and switches
   to the right Space.
