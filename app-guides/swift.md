@@ -88,6 +88,9 @@ seen: recheck it on a newer one.
 - **To bring another app forward,** call `unhide()`, `NSApp.yieldActivation(to:)` and
   `activate(from:options:)`. Only the active app can pass the focus on. It needs macOS 14, and switches
   to the right Space.
+- **A permission question of macOS takes the focus from an app without a Dock icon.** After the answer, its
+  window was behind the others. Remember the key window before you ask, and show it in front again after
+  the answer *(macOS 27.3; AI Account Switch `ControlSetting`)*.
 - **Give the window `.moveToActiveSpace`,** so that it opens on the current Space, and test with windows
   on several Spaces.
 - **A colour in a layer doesn't follow dark mode.** A `CGColor` is fixed when it is made. Use an `NSView`
