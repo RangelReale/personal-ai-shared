@@ -186,8 +186,13 @@ seen: recheck it on a newer one.
 
 ## Signing, release and updates (macOS)
 
-Working example: AI Account Switch `scripts/release-macos.sh`, `scripts/make-appcast.sh` and
-`scripts/test-update.sh`.
+Working example: AI Account Switch `scripts/release-macos.sh`.
+
+- **Tell about a new version with [`update-check`](../swift/update-check/README.md)** and let the user
+  install it. It needs no keys, no framework to sign and no installer to test. AI Account Switch used
+  Sparkle until 0.2.0 and then changed to this. Its `Updates` keeps the last manifest, so that a version
+  stays known after a new start. The lessons about Sparkle below are for an app that must update itself;
+  their scripts, `make-appcast.sh` and `test-update.sh`, are in AI Account Switch's tag `v0.2.0`.
 
 - **Hardened runtime only with a Developer ID.** An app that is signed ad hoc and has the hardened runtime
   can't load a framework such as Sparkle.
