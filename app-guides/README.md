@@ -6,6 +6,7 @@ Agents: read the guide for the kind of app you are building or changing, before 
 | Guide | For |
 |---|---|
 | [`qt6.md`](qt6.md) | Qt 6 Widgets desktop apps for Windows and macOS, tray apps above all |
+| [`swift.md`](swift.md) | Swift apps for macOS (AppKit and SwiftUI, menu bar apps above all) and iOS |
 
 ## Rules
 
