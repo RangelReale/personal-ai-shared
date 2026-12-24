@@ -1,0 +1,1 @@
+- update-check: Swift package product `UpdateCheck` (`swift/update-check`, with `Package.swift` at the root) for macOS 14 and iOS 17 apps, the same contract as the other modules, with no dependencies beyond Foundation.

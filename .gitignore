@@ -17,6 +17,9 @@ local/
 /android/**/build/
 /dart/**/.dart_tool/
 /dart/**/pubspec.lock
+/.build/
+/.swiftpm/
+/Package.resolved
 .idea/
 .vscode/
 *.iml

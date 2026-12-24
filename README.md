@@ -3,14 +3,14 @@
 # personal-ai-shared
 
 A library of small, unrelated modules that several of my apps share, in each language the apps
-are written in: Rust, Go, C++ (Qt 6), Android (Kotlin) and Dart (Flutter). One repository holds every module; an
+are written in: Rust, Go, C++ (Qt 6), Android (Kotlin), Dart (Flutter) and Swift. One repository holds every module; an
 app that uses one module builds and downloads nothing for the others.
 
 ## Modules
 
 | Module | What it does | Languages |
 |---|---|---|
-| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)), Dart/Flutter ([usage](dart/update-check/README.md)) |
+| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)), Dart/Flutter ([usage](dart/update-check/README.md)), Swift ([usage](swift/update-check/README.md)) |
 
 ## App guides
 
@@ -36,9 +36,7 @@ folder is a neutral container that holds no module code; each module sits beside
 | `cpp/` | a CMake project that only adds modules | a target, `cpp/<module>/`, `shared::<module>` (`shared::update_check`), behind the option `PAS_BUILD_<MODULE>` |
 | `android/` | a Gradle multi-module build (Kotlin) | a library module, `android/<module>/` (`:update-check`) |
 | `dart/` | a folder of Dart packages, no `pubspec.yaml` of its own | a package, `dart/<module>/`, named `<module>` in snake case (`update_check`) |
-
-Swift (`Package.swift` at the root plus `swift/`, one target and product per module) comes later,
-only when an iOS app needs a module. It is not created yet.
+| `swift/` | the Swift code; `Package.swift` is at the root, because SwiftPM finds a git package only there | a target and product, `swift/<module>/`, named `<module>` in camel case (`UpdateCheck`) |
 
 Not every module needs every language: a module exists in the languages that apps use it from.
 
@@ -101,6 +99,19 @@ dependencies:
       ref: v0.3.0
 ```
 
+**Swift (SwiftPM)**: a package dependency on this repository, by tag. An app builds only the
+products it names. The package needs macOS 14 or iOS 17.
+
+```swift
+// Package.swift
+dependencies: [
+    .package(url: "https://github.com/RangelReale/personal-ai-shared", exact: "0.4.0"),
+],
+targets: [
+    .target(name: "MyApp", dependencies: [.product(name: "UpdateCheck", package: "personal-ai-shared")]),
+]
+```
+
 Nothing is published to crates.io, pub.dev, Maven Central or GitHub Packages.
 
 ## Versions
@@ -108,7 +119,7 @@ Nothing is published to crates.io, pub.dev, Maven Central or GitHub Packages.
 - One version for the whole repository: every module and language moves together. The tag
   `vX.Y.Z` is the version; `rust/Cargo.toml` (`[workspace.package] version`) and
   `cpp/CMakeLists.txt` (`project(VERSION)`) hold it too, and the release fails unless they match
-  the tag. Go, Android and Dart take the version from the tag.
+  the tag. Go, Android, Dart and Swift take the version from the tag.
 - The release also pushes `go/<module>/vX.Y.Z` for every Go module, on the same commit.
 - `0.x` while the modules settle: a minor version may break a module's API.
 - `CHANGELOG.md` describes the repository; each line starts with the module it is about
