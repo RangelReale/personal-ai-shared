@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- update-check: Swift package product `UpdateCheck` (`swift/update-check`, with `Package.swift` at the root) for macOS 14 and iOS 17 apps, the same contract as the other modules, with no dependencies beyond Foundation.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
