@@ -15,7 +15,8 @@ app that uses one module builds and downloads nothing for the others.
 ## App guides
 
 [`app-guides/`](app-guides/README.md) keeps what I learned building one kind of app, so the next
-one starts with it: [Qt 6 desktop apps](app-guides/qt6.md) so far.
+one starts with it: [Qt 6 desktop apps](app-guides/qt6.md) and
+[Swift apps for macOS and iOS](app-guides/swift.md) so far.
 
 ## Claude skill backups
 

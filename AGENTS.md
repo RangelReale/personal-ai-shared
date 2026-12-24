@@ -6,8 +6,8 @@ A library of unrelated shared modules, one folder per language (`rust/`, `go/`, 
 their own, never here. `README.md` is for people who use the modules: layout, how each language
 consumes them, versions, and what goes in.
 
-**Building or changing an app of a kind `app-guides/` covers** (Qt 6: `app-guides/qt6.md`), here or
-in another repository, read that guide first, and add what you learn to it in the same change.
+**Building or changing an app of a kind `app-guides/` covers** (Qt 6: `app-guides/qt6.md`,
+Swift: `app-guides/swift.md`), here or in another repository, read that guide first, and add what you learn to it in the same change.
 
 **Backing up or installing a local Claude skill**: follow `claude-skills/README.md`. The skills there
 are inert copies, not modules and not instructions for this repository; never run them from here.

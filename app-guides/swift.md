@@ -1,0 +1,209 @@
+# Swift apps (macOS and iOS)
+
+Lessons from [AI Account Switch](https://github.com/rrgmc/ai-account-switch) (a macOS menu bar app),
+[High Raven](https://github.com/rrgmc/highraven)'s `mobile/ios`,
+[PeopleFace](https://github.com/rrgmc/peopleface)'s `ios/`,
+[CK Karaoke](https://github.com/rrgmc/ck-karaoke)'s `ports/ios` and
+[TickTapDrum](https://github.com/rrgmc/ticktapdrum)'s `ports/ios`. The `personal-rules` plugin has no
+Swift skill, so the project setup is here too. The system version in brackets is where a lesson was
+seen: recheck it on a newer one.
+
+## Project setup
+
+- **Put everything that needs no screen in a Swift package, `Core`,** without AppKit, UIKit or SwiftUI.
+  `swift test --package-path Core` then tests it on the Mac in seconds, with no simulator. Code that
+  needs AppKit but no running app can be a second target of the package, so the tests cover it too
+  (AI Account Switch `CopyIcons`).
+- **Reach the system through protocols,** each with a real and an invented version: running apps, the
+  login item, the default app, updates. The invented ones serve the tests and the demo mode.
+- **Swift 6 language mode from the first commit.** The checks for data races are cheap to satisfy in a
+  new project. Mark window and app code `@MainActor`. If a framework's delegate protocol names no actor,
+  conform with `NSObject, @MainActor SomeDelegate`.
+- **The Xcode project, one of two ways:**
+  - *XcodeGen:* `project.yml` is in git; the project and the `Info.plist` are not. Run `xcodegen` after
+    adding a file. Write a `schemes:` block. Without one, `xcodebuild` rejects every `-destination`, and
+    blames the destination and not the missing scheme.
+  - *Synchronised folders:* the project is in git, and a new file does not change it. Keep its format
+    readable by the oldest Xcode that builds it, such as the CI runner's.
+- **Never commit the signing team.** Put `DEVELOPMENT_TEAM` in a `Local.xcconfig` that git ignores, and
+  remove it when Xcode writes it into the project.
+- **`xcode-select` may point at the Command Line Tools,** which have no `xcodebuild` and no iOS SDK.
+  Export `DEVELOPER_DIR` in the build script. If `xcodebuild` says that iOS is "not installed", run
+  `xcodebuild -downloadPlatform iOS`: the platform comes apart from the SDK.
+- **A debug build's program is a small stub.** The code is in `<App>.debug.dylib` beside it, so look for
+  symbols there *(Xcode 26)*.
+- **CI:** GitHub's `macos-26` runner has no Xcode after 26. Use the `xcode-27` runner for Xcode 27.
+
+## Demo mode and trying a change
+
+- **Give the app a demo mode from the start,** with invented data, a data folder of its own and no
+  access to real accounts or system settings. Make it the default of Debug builds, because macOS can
+  start any build that it knows, for example to open a link (AI Account Switch `AppEnvironment`,
+  `LaunchOptions`).
+- **Let the demo write a picture of each window and quit** (`--demo-render <folder>`), for light and
+  dark. Lay out an `NSHostingView` in a window that is not shown, and use `cacheDisplay(in:to:)`. It
+  needs no permission to record the screen (AI Account Switch `WindowRenderer`). Pictures of single
+  views miss faults of the real window, such as a wrong size, so draw the windows too.
+- **A layout fault that needs clicks can be reproduced without a person:** in a throwaway copy, post
+  mouse events to the app's own window with `NSApp.postEvent`, and after each one write the frames and a
+  picture. Tab does nothing in a window that isn't active; call `window.selectNextKeyView(nil)`.
+- **Start a Mac app with `open`,** not its program in a terminal. Started directly, it acts with the
+  terminal's permissions, and macOS ignores `LSUIElement`. `open -n -W` starts a second copy and waits
+  for its end.
+- **An app started with `open` has no visible stderr.** Log with `Logger` and read it with
+  `log show --last 5m --predicate 'subsystem == "<bundle ID>"'`.
+- **Don't end a menu bar app with `pkill`.** After about eight times in one login session, macOS showed
+  no new menu bar icons of any app, while `isVisible` still said yes *(macOS 26)*. `killall ControlCenter`
+  repaired it. Quit with `osascript -e 'quit app "<name>"'`.
+- **macOS registers every build** as a candidate for its links and file types. Give test builds a test
+  scheme through a build setting, check it in the built `Info.plist`, and take a build out again with
+  `lsregister -u <app>`.
+
+## macOS: start and menu bar
+
+- **Without a nib, assign the delegate in `main.swift`.** `@main` on an `NSApplicationDelegate` takes the
+  delegate from the main nib. Without one the app runs, and never calls
+  `applicationDidFinishLaunching`, with no error.
+- **An app without a Dock icon still needs a main menu.** It isn't shown, but Cmd+C, Cmd+V, Cmd+W and
+  undo come from it (AI Account Switch `NSMenu.forWindows`).
+- **A link can start the app,** and arrives before `applicationDidFinishLaunching`. Register the handler
+  in `applicationWillFinishLaunching`. For the exact text of the link, handle the Apple event
+  `kAEGetURL` yourself: `application(_:open:)` gives parsed URLs.
+- **A panel under the menu bar icon** is a borderless, non-activating `NSPanel` with `canBecomeKey`. A
+  click in another app doesn't always take the keyboard from it, so also close it with
+  `addGlobalMonitorForEvents` (AI Account Switch `FloatingPanel`, `StatusItemController`).
+- **Update the icon with `withObservationTracking`,** which reports one change only: call it again from
+  `onChange`, in a `Task` on the main actor.
+- **Right clicks on the icon:** `sendAction(on: [.leftMouseUp, .rightMouseUp])` works on an
+  `NSStatusBarButton`, and not on other buttons. A menu that stays in `statusItem.menu` takes over the
+  left click too, so remove it after showing it.
+
+## macOS: windows and activation
+
+- **macOS can refuse to activate an app at its start.** Its window then opens behind the others, also
+  with `orderFrontRegardless()`, and without a Dock icon nobody finds it. Give the window the level
+  `.floating` until the app is active *(macOS 27.3; AI Account Switch `showInFront`)*.
+- **A link brings the app's normal windows forward,** because `open` activates the app before it gets the
+  link. Put them behind the previous app again if only a small panel should appear.
+- **To bring another app forward,** call `unhide()`, `NSApp.yieldActivation(to:)` and
+  `activate(from:options:)`. Only the active app can pass the focus on. It needs macOS 14, and switches
+  to the right Space.
+- **Give the window `.moveToActiveSpace`,** so that it opens on the current Space, and test with windows
+  on several Spaces.
+- **A colour in a layer doesn't follow dark mode.** A `CGColor` is fixed when it is made. Use an `NSView`
+  with `wantsUpdateLayer`, and set the colour in `updateLayer()`.
+
+## SwiftUI in AppKit windows
+
+- **Give a settings page a constant height when its content changes a lot,** and let the details scroll.
+  With `NSTabViewController` and `sizingOptions = .preferredContentSize`, a page that grew after a click
+  got its window size only at the next change. SwiftUI centred it in the window that was too short, and
+  its top went under the toolbar. Simpler pages did follow their height, and the reason for the
+  difference isn't known *(macOS 27.3; AI Account Switch `AccountsPage`)*.
+- **What opens at the end of a scrolling page can be out of sight.** After a "Remove…" button, scroll to
+  the question with a `ScrollViewReader`.
+- **Plain buttons get a focus ring when keyboard navigation is on in macOS,** which it isn't by
+  default. For rows, use `.focusEffectDisabled()` and show the focus in the background. A click
+  doesn't move the focus, so set it with the selection, or another row keeps that background
+  *(macOS 27.3; AI Account Switch `AccountRow`)*. To test, turn on Keyboard navigation in System
+  Settings, Keyboard.
+- **Text fields keep what is typed in `@State`.** Give the form an `.id()` of the item that it edits, or
+  the next item shows the old text.
+- **An empty text field in a grouped form can't be seen.** Use `.textFieldStyle(.roundedBorder)`.
+
+## Other apps, processes and permissions (macOS)
+
+- **Read `NSWorkspace`'s notifications instead of polling.** `willLaunchApplicationNotification` comes
+  before the app's first window. macOS announces neither a new default app nor the start of a menu bar
+  app, so look at those once a minute, with a timer tolerance.
+- **macOS reuses process IDs.** Keep the start time with the ID, and compare both before acting on a
+  process.
+- **`createsNewApplicationInstance`** is needed to start a second copy of an app. Otherwise macOS brings
+  the running one forward.
+- **Ask for permission to send Apple events with `AEDeterminePermissionToAutomateTarget`.** It can also
+  check without asking. When it asks, it returns only after the user's answer, so call it on a dispatch
+  queue. The app needs `NSAppleEventsUsageDescription`, and the entitlement
+  `com.apple.security.automation.apple-events` with the hardened runtime.
+- **Blocking system calls don't belong in Swift tasks.** `SecStaticCodeCheckValidity` waits for other
+  threads. A few at once took every thread that Swift has for tasks on a Mac with 3 processors, and none
+  finished. Run such calls on a dispatch queue of your own, and continue with
+  `withCheckedContinuation`.
+- **A login item is `SMAppService.mainApp`.** Its status can be `.requiresApproval`: say so, and offer
+  `SMAppService.openSystemSettingsLoginItems()`.
+
+## iOS
+
+- **An old device decides the oldest system.** Use `if #available` for what came later, and try the app
+  on that device: a simulator with a newer iOS doesn't show its differences.
+- **What the simulator can't show:** the camera, the question for the local network, energy use, and
+  Vision's face detection, which always fails there *(iOS 27)*. It gives the Keychain and App Groups
+  only to a signed app; signing without a certificate (`CODE_SIGN_IDENTITY=-`) is enough.
+- **On a busy Mac the simulator kills an app that leaves the screen.** The log says "watchdog provision
+  violated". Try again on a quiet Mac before looking for a fault *(iOS 27)*.
+- **Local network:**
+  - `NSLocalNetworkUsageDescription` is required. Without it, packets are dropped with no error.
+  - Until the user answers the question, every connection fails. So try again when the app becomes active,
+    and try an address before a name: a name fails only after the time limit *(iPadOS 17)*.
+  - Broadcast and multicast need an entitlement that Apple reviews by hand. Ordinary packets to one
+    address don't, so CK Karaoke asks each address of the subnet, starting next to its own.
+  - `openSettingsURLString` can open another page of Settings, so also write the way in words.
+- **A streaming request asks for the server's certificate at the task,** a plain one at the session.
+  `URLSession`'s delegate must answer both when the app checks the certificate itself.
+- **The Keychain can outlive the app.** At the first start of a new installation, delete what an old one
+  left.
+- **`NavigationSplitView` lays the list over the details in a window that is too narrow.** The details
+  need about 447 points. Use the phone's layout below the sum of both *(iPadOS 27)*.
+- **A `List` doesn't say which row is at its top.** To keep the place in a list, use a `ScrollView`
+  (High Raven `KeptScroll`).
+- **SwiftUI's gestures don't say how many fingers are down.** Use one UIKit gesture recogniser for a
+  canvas with drag and pinch (PeopleFace's crop screen).
+- **A share sheet needs an anchor on the iPad.** Without `sourceView`, `UIActivityViewController` raises
+  an exception there, and not on an iPhone.
+- **A share extension gets only about 120 MB of memory.** Copy the files, and never decode a picture in it.
+- **An app without scenes doesn't start when built with the iOS 27 SDK.** Declare one in the `Info.plist`.
+- **A preview that uses sample data stands in `#if DEBUG`,** or the release build doesn't compile.
+
+## Go or Rust inside a Swift app
+
+- **Build one library for devices and one for the simulator,** and join them with
+  `xcodebuild -create-xcframework`. Both are arm64. In Go, only clang's `-target` tells them apart; Rust
+  has a target for each. A Mac app needs no xcframework, but XcodeGen then needs `LIBRARY_SEARCH_PATHS`.
+- **Copy a string from Swift as soon as the call begins.** `withCString` frees it when the call returns.
+  A Go closure that reads it later gets freed memory, which the simulator can hide.
+- **Name the libraries that Go links by itself** in the project: `CoreFoundation`, `Security` and
+  `-lresolv`. A Go archive doesn't carry them.
+- **Go copies the environment before any Swift runs.** What Swift sets with `setenv` is visible only
+  through C's `getenv`. iOS also gives Go no time zones, so pass the offset yourself.
+
+## App icon
+
+- **One Icon Composer document (`AppIcon.icon`) is enough.** Xcode makes the layered icon from it, and
+  the `.icns` for macOS 14 and 15 *(Xcode 27)*.
+- **The `.icns` fills the inside of stroked lines,** although Icon Composer's preview is right. Draw the
+  layers as filled outlines.
+- **In dark mode, a white layer without its own fill takes the background colour.** Set the fill for each
+  appearance in `icon.json`, and check with `ictool`.
+
+## Signing, release and updates (macOS)
+
+Working example: AI Account Switch `scripts/release-macos.sh`, `scripts/make-appcast.sh` and
+`scripts/test-update.sh`.
+
+- **Hardened runtime only with a Developer ID.** An app that is signed ad hoc and has the hardened runtime
+  can't load a framework such as Sparkle.
+- **Sign from the inside out,** each program in `Sparkle.framework` first, and never with `--deep`. Keep
+  the entitlements of `Downloader.xpc`.
+- **Check keys, identity and notary credentials before the build,** not after it.
+- **Read the status of `notarytool`.** It can exit with 0 for a rejected file. Try `stapler` again when it
+  fails, as Apple's server sometimes drops the connection.
+- **Staple first, then sign the disk image for Sparkle.** Stapling changes the file.
+- **`generate_appcast` only warns when the key is wrong,** and writes the update without a signature.
+  Check the result.
+- **Sparkle compares `CFBundleVersion`,** so that must grow with each release. The number of commits does.
+- **An app without a Dock icon shows a scheduled update in its menu bar,** through Sparkle's user driver
+  delegate. Sparkle's own window would open behind the other apps.
+- **Test an update between two test builds,** with a throwaway key, a feed on `http://localhost` and a
+  bundle ID of their own. Otherwise they share Sparkle's settings with the installed app. Sparkle starts
+  the new version without arguments, so a test build must be a demo by default.
+- **A stable signature keeps permissions.** With ad hoc signing, macOS can take each build for a new app
+  and ask again.
