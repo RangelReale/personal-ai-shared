@@ -148,6 +148,36 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Space:** give the window `NSWindowCollectionBehaviorMoveToActiveSpace`, so showing it from the
   tray brings it to the current Space.
 
+## A window colour (only when the user asks)
+
+An option, not a default: a setting that gives the main window's frame a colour, as Slack does, so
+the window is easy to tell from others. Add it when the user asks for a window or background colour.
+Working code: mirantepages' `FrameColour.*`, `ColourChooser.*`, `AppStyle.cpp`, `MainToolBar.cpp`,
+`Sidebar.cpp` (`src/ui/`) and `TitleBarColour_*` (`src/platform/`), and its decisions 0109 and 0110.
+
+- **What it covers:** the title bar, the menu bar inside the window, the toolbar and the sidebar.
+  The content, the tabs and the dialogs keep the system's colours. Off ("None") by default, with
+  "Other…" for any colour, and a check box, on by default, that includes the sidebar's list.
+- **Offer soft colours.** Medium, saturated ones made for dots and labels are too bright over a whole
+  sidebar. These worked: `#fae59a` yellow, `#fbdfc4` peach, `#f8d8da` rose, `#e4dbf5` lavender,
+  `#d0e2f7` blue, `#cbe8e3` teal, `#d8eaca` green, `#e5e2d8` sand, and for the dark appearance
+  `#2c3b57` navy, `#2e4a41` forest, `#4a3551` plum.
+- **Outline the choices in Settings:** a pale dot without an edge looks disabled. Draw a circle that
+  nearly fills the 20 px icon, its edge 45% of the way from its colour to the text colour.
+- **Set a palette on the frame's widgets only,** never on the application: dialogs and content would
+  take the colour too. Text is black or white, whichever has more contrast; recolour one-colour icons
+  below a contrast of 3, and swap the selection's colours where the highlight does not stand out.
+- **Search field and combo box:** the platform style draws them on a fill of its own. Draw both in a
+  proxy style: the field 14% of the way from the window colour to its text colour. The macOS style
+  also draws a tree's arrows for the system's light or dark mode, so draw those too.
+- **Set the palette in one call.** Clearing it with `setPalette(QPalette())` just before setting the new
+  one, in answer to a `PaletteChange`, left the children with the cleared palette *(Qt 6.10.3)*.
+- **Title bar, macOS:** `titlebarAppearsTransparent` with the `NSWindow`'s `backgroundColor`, and a
+  light or dark `appearance` on the title bar's view only; on the window it reaches Qt's controls.
+- **Title bar, Windows 11:** `DwmSetWindowAttribute` with 35 (caption) and 36 (text), and `0xFFFFFFFF`
+  for the system's colour. Not compiled or tried yet. Windows 10 and Linux keep the system's title bar.
+- **Apply it again** on `showEvent` and `ApplicationPaletteChange`, as well as when Settings closes.
+
 ## How long the user is away
 
 - **Windows:** `GetLastInputInfo` against `GetTickCount`, subtracted in 32 bits: the count starts
