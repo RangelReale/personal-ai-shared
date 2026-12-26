@@ -4,7 +4,10 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Network)
 add_library(shared_update_check STATIC
     include/shared/update_check.h
     src/log.h
+    src/fetch.h
+    src/fetch.cpp
     src/update_check.cpp
+    src/changelog.cpp
     src/checker.cpp)
 add_library(shared::update_check ALIAS shared_update_check)
 

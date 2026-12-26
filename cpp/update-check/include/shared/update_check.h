@@ -3,7 +3,9 @@
 // The contract, shared with the other languages, is spec/update-check/README.md.
 #pragma once
 
+#include <QDate>
 #include <QDateTime>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QStringView>
@@ -57,6 +59,13 @@ struct Manifest {
     std::map<QString, Asset> assets;
 };
 
+// One version's section of a changelog.
+struct Release {
+    QString version;
+    QDate date;     // invalid when not given
+    QString notes;  // Markdown, without the heading of the version
+};
+
 // A newer version the app should tell the user about.
 struct Update {
     QString version;
@@ -64,6 +73,9 @@ struct Update {
     QDateTime published;
     QUrl url;                    // the release page
     std::optional<Asset> asset;  // the download for this platform, if the release has one
+    // What changed since the running version, newest first: every version in between with
+    // Checker::Options::changelogUrl, else only this one, from notes. Empty without notes.
+    QList<Release> releases;
 };
 
 struct Result {
@@ -103,6 +115,53 @@ std::optional<Update> evaluate(const Manifest& manifest, QStringView currentVers
 // https://github.com/<owner>/<repo>/releases/latest/download/update.json
 QUrl manifestUrl(QStringView owner, QStringView repo);
 
+// The versions of a changelog in the Keep a Changelog format, in its order (newest first). A
+// section that is not of a version ("Unreleased") is left out.
+QList<Release> parseChangelog(const QByteArray& markdown);
+
+// Those of a changelog after currentVersion, up to and with the update's version. The update's
+// own notes stand in for its version where the changelog does not have it.
+QList<Release> releasesSince(const QList<Release>& changelog, QStringView currentVersion,
+                             const Update& update);
+
+// https://raw.githubusercontent.com/<owner>/<repo>/HEAD/CHANGELOG.md, of the default branch
+QUrl changelogUrl(QStringView owner, QStringView repo);
+
+// Fetches a whole changelog without blocking, for a window with the history of versions: fetch()
+// returns at once and finished() follows from the event loop, exactly once per fetch(). A fetch()
+// while one is running is ignored.
+class Changelog : public QObject {
+    Q_OBJECT
+
+public:
+    struct Options {
+        QString appName;         // for the User-Agent: <appName>/<currentVersion>
+        QString currentVersion;  // the running version
+        QUrl url;                // changelogUrl(owner, repo), or a file:// or local URL in tests
+        // Optional: the app's own manager; else the changelog makes one.
+        QNetworkAccessManager* network = nullptr;
+        std::chrono::milliseconds timeout{15000};
+        qint64 maxSize = 4 * 1024 * 1024;  // bytes; a larger changelog fails
+    };
+
+    explicit Changelog(Options options, QObject* parent = nullptr);
+    ~Changelog() override;
+
+    void fetch();
+    bool isRunning() const;
+
+signals:
+    // Without releases it failed, and error says why. Unlike a check, the user asked for this.
+    void finished(const QList<shared::update_check::Release>& releases, const QString& error);
+
+private:
+    void onReplyFinished(QNetworkReply* reply);
+
+    Options m_options;
+    QNetworkAccessManager* m_network = nullptr;
+    QNetworkReply* m_reply = nullptr;
+};
+
 // Fetches and evaluates the manifest without blocking: check() returns at once and finished()
 // follows from the event loop, exactly once per check(). A check() while one is running is
 // ignored.
@@ -118,6 +177,10 @@ public:
         QNetworkAccessManager* network = nullptr;
         std::chrono::milliseconds timeout{15000};
         qint64 maxSize = 1024 * 1024;  // bytes; a larger manifest fails the check
+        // Opt-in: changelogUrl(owner, repo) also fetches the changelog, only once there is an
+        // update to tell of, for the versions between in Update::releases. A changelog that
+        // cannot be read never fails the check. Empty = off.
+        QUrl changelogUrl;
         // For tests: the time now and the platform. Defaults: the clock and currentPlatform().
         std::function<QDateTime()> clock;
         std::optional<Platform> platform;
@@ -139,6 +202,8 @@ private:
     Options m_options;
     QNetworkAccessManager* m_network = nullptr;
     QNetworkReply* m_reply = nullptr;
+    Changelog* m_changelog = nullptr;  // none unless changelogUrl is set
+    Result m_found;                    // waits for the changelog
     bool m_running = false;
 };
 

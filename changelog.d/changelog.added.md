@@ -1,0 +1,2 @@
+- update-check: The C++ module can tell what changed in every version since the running one, from the repository's `CHANGELOG.md`. It is off unless the app sets `Checker::Options::changelogUrl`; `Update::releases` then has the versions.
+- update-check: `Changelog` in the C++ module fetches the whole changelog, for a window with the history of versions.
