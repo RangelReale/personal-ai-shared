@@ -59,6 +59,46 @@ class TestUpdateCheck : public QObject {
     Q_OBJECT
 
 private slots:
+    void changelogVectors_data() { addRows("changelog.json"); }
+    void changelogVectors() {
+        QFETCH(QByteArray, json);
+        const QJsonObject c = QJsonDocument::fromJson(json).object();
+        const auto got = parseChangelog(c.value(u"markdown").toString().toUtf8());
+        const QJsonArray expected = c.value(u"expected").toArray();
+        QCOMPARE(got.size(), expected.size());
+        for (qsizetype i = 0; i < got.size(); ++i) {
+            const QJsonObject e = expected.at(i).toObject();
+            QCOMPARE(got.at(i).version, e.value(u"version").toString());
+            QCOMPARE(got.at(i).date,
+                     QDate::fromString(e.value(u"date").toString(), Qt::ISODate));
+            QCOMPARE(got.at(i).notes, e.value(u"notes").toString());
+        }
+    }
+
+    void sinceVectors_data() { addRows("since.json"); }
+    void sinceVectors() {
+        QFETCH(QByteArray, json);
+        const QJsonObject c = QJsonDocument::fromJson(json).object();
+        QList<Release> changelog;
+        for (const QJsonValue& version : c.value(u"changelog").toArray()) {
+            changelog.append({version.toString(), {}, QStringLiteral("text")});
+        }
+        const QJsonObject u = c.value(u"update").toObject();
+        Update update;
+        update.version = u.value(u"version").toString();
+        update.notes = u.value(u"notes").toString();
+        QJsonArray got;
+        for (const Release& r : releasesSince(changelog, c.value(u"current").toString(), update)) {
+            got.append(r.version);
+        }
+        QCOMPARE(got, c.value(u"expected").toArray());
+    }
+
+    void changelogAddress() {
+        QCOMPARE(changelogUrl(u"owner", u"app"),
+                 QUrl("https://raw.githubusercontent.com/owner/app/HEAD/CHANGELOG.md"));
+    }
+
     void compareVectors_data() { addRows("compare.json"); }
     void compareVectors() {
         QFETCH(QByteArray, json);

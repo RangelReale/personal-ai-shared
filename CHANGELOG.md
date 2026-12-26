@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- update-check: The C++ module can tell what changed in every version since the running one, from the repository's `CHANGELOG.md`. It is off unless the app sets `Checker::Options::changelogUrl`; `Update::releases` then has the versions.
+- update-check: `Changelog` in the C++ module fetches the whole changelog, for a window with the history of versions.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

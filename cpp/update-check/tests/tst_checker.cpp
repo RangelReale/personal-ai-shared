@@ -32,6 +32,10 @@ const QByteArray kManifest = QJsonDocument(QJsonObject{
         {"size", 123}}}}},
 }).toJson();
 
+const QByteArray kChangelog =
+    "# Changelog\n\n## [1.4.0] - 2026-11-29\n\n- Too new.\n\n## [1.3.0] - 2026-11-27\n\n- Things.\n\n"
+    "## [1.2.1] - 2026-11-20\n\n- A fix.\n\n## [1.2.0] - 2026-11-10\n\n- Old.\n";
+
 const QDateTime kNow(QDate(2026, 11, 28), QTime(12, 0), QTimeZone::UTC);
 
 }  // namespace
@@ -81,6 +85,8 @@ private:
 
         if (path == "/update.json") {
             respond(socket, "200 OK", manifest);
+        } else if (path == "/CHANGELOG.md") {
+            respond(socket, "200 OK", kChangelog);
         } else if (path == "/redirect") {
             respond(socket, "302 Found", {}, "Location: /update.json\r\n");
         } else if (path == "/big") {
@@ -129,6 +135,23 @@ Result run(Checker& checker, const State& state = {}, Trigger trigger = Trigger:
         qFatal("finished() came %d times", int(spy.count()));
     }
     return spy.at(0).at(0).value<Result>();
+}
+
+QStringList versions(const QList<Release>& releases) {
+    QStringList all;
+    for (const Release& r : releases) {
+        all.append(r.version);
+    }
+    return all;
+}
+
+Changelog::Options changelogOptions(const QUrl& url) {
+    Changelog::Options o;
+    o.appName = QStringLiteral("testapp");
+    o.currentVersion = QStringLiteral("1.2.0");
+    o.url = url;
+    o.timeout = std::chrono::milliseconds(300);
+    return o;
 }
 
 }  // namespace
@@ -289,6 +312,103 @@ private slots:
 
         Checker missing(options(QUrl::fromLocalFile(dir.filePath("nope.json"))));
         QCOMPARE(run(missing).outcome, Result::Outcome::Failed);
+    }
+
+    void noChangelogUnlessAskedFor() {
+        FakeServer server;
+        Checker checker(options(server.url("/update.json")));
+        const Result r = run(checker);
+        QCOMPARE(server.requests, 1);
+        QCOMPARE(versions(r.update->releases), QStringList{"1.3.0"});
+        QCOMPARE(r.update->releases.first().notes, QStringLiteral("### Added\n- Things."));
+        QCOMPARE(r.update->releases.first().date, QDate(2026, 11, 27));
+    }
+
+    void changelogSinceTheRunningVersion() {
+        FakeServer server;
+        auto o = options(server.url("/update.json"));
+        o.changelogUrl = server.url("/CHANGELOG.md");
+        Checker checker(o);
+        const Result r = run(checker);
+        QCOMPARE(r.outcome, Result::Outcome::UpdateAvailable);
+        QCOMPARE(versions(r.update->releases), (QStringList{"1.3.0", "1.2.1"}));
+        QCOMPARE(r.state.lastCheck, kNow);
+        QCOMPARE(server.requests, 2);
+        QCOMPARE(server.lastUserAgent, QByteArray("testapp/1.2.0"));
+        QVERIFY(!checker.isRunning());
+        // A second check starts afresh.
+        QCOMPARE(versions(run(checker).update->releases), (QStringList{"1.3.0", "1.2.1"}));
+    }
+
+    void changelogOnlyWithAnUpdate() {
+        FakeServer server;
+        auto o = options(server.url("/update.json"));
+        o.changelogUrl = server.url("/CHANGELOG.md");
+        o.currentVersion = QStringLiteral("1.3.0");
+        Checker checker(o);
+        QCOMPARE(run(checker).outcome, Result::Outcome::UpToDate);
+        QCOMPARE(server.requests, 1);
+    }
+
+    void changelogNeverFailsTheCheck_data() {
+        QTest::addColumn<QString>("path");
+        QTest::newRow("404") << "/missing";
+        QTest::newRow("timeout") << "/slow";
+        QTest::newRow("no changelog") << "/redirect";
+    }
+    void changelogNeverFailsTheCheck() {
+        QFETCH(QString, path);
+        FakeServer server;
+        auto o = options(server.url("/update.json"));
+        o.changelogUrl = server.url(path);
+        o.timeout = std::chrono::milliseconds(300);
+        Checker checker(o);
+        const Result r = run(checker);
+        QCOMPARE(r.outcome, Result::Outcome::UpdateAvailable);
+        QCOMPARE(versions(r.update->releases), QStringList{"1.3.0"});
+    }
+
+    void wholeChangelog() {
+        FakeServer server;
+        Changelog changelog(changelogOptions(server.url("/CHANGELOG.md")));
+        QSignalSpy spy(&changelog, &Changelog::finished);
+        changelog.fetch();
+        changelog.fetch();  // ignored
+        QVERIFY(changelog.isRunning());
+        QVERIFY(spy.wait(5000));
+        QVERIFY(!changelog.isRunning());
+        QCOMPARE(server.requests, 1);
+        QCOMPARE(versions(spy.at(0).at(0).value<QList<Release>>()),
+                 (QStringList{"1.4.0", "1.3.0", "1.2.1", "1.2.0"}));
+        QVERIFY(spy.at(0).at(1).toString().isEmpty());
+    }
+
+    void changelogFailures_data() {
+        QTest::addColumn<QString>("path");
+        QTest::newRow("404") << "/missing";
+        QTest::newRow("timeout") << "/slow";
+        QTest::newRow("no versions") << "/update.json";
+    }
+    void changelogFailures() {
+        QFETCH(QString, path);
+        FakeServer server;
+        Changelog changelog(changelogOptions(server.url(path)));
+        QSignalSpy spy(&changelog, &Changelog::finished);
+        changelog.fetch();
+        QVERIFY(spy.wait(5000));
+        QVERIFY(spy.at(0).at(0).value<QList<Release>>().isEmpty());
+        QVERIFY(!spy.at(0).at(1).toString().isEmpty());
+    }
+
+    void destroyedWhileFetchingTheChangelog() {
+        FakeServer server;
+        auto o = options(server.url("/update.json"));
+        o.changelogUrl = server.url("/slow");
+        auto* checker = new Checker(o);
+        checker->check({});
+        QTRY_COMPARE(server.requests, 2);
+        delete checker;  // must not crash or emit later
+        QTest::qWait(100);
     }
 
     void destroyedWhileRunning() {

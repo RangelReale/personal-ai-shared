@@ -45,6 +45,36 @@ checker->check(loadState(s));                        // at start-up: at most onc
 // checker->check(loadState(s), uc::Trigger::Manual); // from a "Check for updates" menu item
 ```
 
+### What changed (opt-in)
+
+`r.update->releases` holds what changed, newest first. By default that is the new version alone, from
+the manifest's notes. Set `changelogUrl` to get every version since the running one, from the
+repository's `CHANGELOG.md` in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format:
+
+```cpp
+.changelogUrl = uc::changelogUrl(u"RangelReale", u"favdir")
+```
+
+It is fetched only when there is an update, needs no token for a public repository, and never makes a
+check fail. For a window with the whole history, fetch the changelog by itself:
+
+```cpp
+auto* changelog = new uc::Changelog({.appName = "favdir",
+                                     .currentVersion = QCoreApplication::applicationVersion(),
+                                     .url = uc::changelogUrl(u"RangelReale", u"favdir")},
+                                    this);
+connect(changelog, &uc::Changelog::finished, this,
+        [](const QList<uc::Release>& releases, const QString& error) {
+            // Without releases, error says why: show it, as the user asked for the window.
+        });
+changelog->fetch();
+```
+
+The notes are Markdown from the network: show them with `QTextDocument::MarkdownNoHTML`, and load no
+images.
+
+### Behavior
+
 - `check()` never blocks; `finished()` comes once per check, from the event loop.
 - Failures (offline, HTTP errors, a bad manifest) come back as `Outcome::Failed` with `error`
   set and are logged to the `shared.update_check` category; never show them.

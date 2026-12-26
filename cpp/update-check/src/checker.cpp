@@ -1,9 +1,11 @@
+#include "fetch.h"
 #include "log.h"
 #include "shared/update_check.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QNetworkRequest>
+
+#include <utility>
 
 namespace shared::update_check {
 
@@ -16,14 +18,25 @@ Checker::Checker(Options options, QObject* parent)
     if (!m_options.platform) {
         m_options.platform = currentPlatform();
     }
+    if (!m_options.changelogUrl.isEmpty()) {
+        Changelog::Options changelog;
+        changelog.appName = m_options.appName;
+        changelog.currentVersion = m_options.currentVersion;
+        changelog.url = m_options.changelogUrl;
+        changelog.network = m_network;
+        changelog.timeout = m_options.timeout;
+        m_changelog = new Changelog(changelog, this);
+        connect(m_changelog, &Changelog::finished, this, [this](const QList<Release>& releases) {
+            Update& update = *m_found.update;
+            update.releases = releasesSince(releases, m_options.currentVersion, update);
+            finish(std::exchange(m_found, {}));
+        });
+    }
 }
 
 Checker::~Checker() {
-    if (m_reply) {
-        m_reply->disconnect(this);
-        m_reply->abort();
-        m_reply->deleteLater();
-    }
+    delete m_changelog;  // before the network that it uses
+    drop(m_reply, this);
 }
 
 bool Checker::isRunning() const { return m_running; }
@@ -45,22 +58,11 @@ void Checker::check(const State& state, Trigger trigger) {
         return;
     }
 
-    QNetworkRequest request(m_options.manifestUrl);
-    request.setHeader(QNetworkRequest::UserAgentHeader,
-                      QStringLiteral("%1/%2").arg(m_options.appName, m_options.currentVersion));
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setTransferTimeout(m_options.timeout);
-
-    QNetworkReply* reply = m_network->get(request);
+    QNetworkReply* reply =
+        get(m_network, m_options.manifestUrl,
+            QStringLiteral("%1/%2").arg(m_options.appName, m_options.currentVersion),
+            m_options.timeout, m_options.maxSize);
     m_reply = reply;
-    const qint64 maxSize = m_options.maxSize;
-    connect(reply, &QNetworkReply::downloadProgress, reply, [reply, maxSize](qint64 received, qint64) {
-        if (received > maxSize) {
-            reply->setProperty("shared_update_check_too_large", true);
-            reply->abort();
-        }
-    });
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, state, trigger] { onReplyFinished(reply, state, trigger); });
 }
@@ -81,27 +83,13 @@ void Checker::onReplyFinished(QNetworkReply* reply, const State& state, Trigger 
         finish(result);
     };
 
-    if (reply->property("shared_update_check_too_large").toBool()) {
-        fail(QStringLiteral("manifest larger than %1 bytes").arg(m_options.maxSize));
-        return;
-    }
-    if (reply->error() != QNetworkReply::NoError) {
-        fail(reply->errorString());
-        return;
-    }
-    const QVariant status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    if (status.isValid() && (status.toInt() < 200 || status.toInt() > 299)) {
-        fail(QStringLiteral("HTTP %1").arg(status.toInt()));
-        return;
-    }
-    const QByteArray body = reply->readAll();
-    if (body.size() > m_options.maxSize) {
-        fail(QStringLiteral("manifest larger than %1 bytes").arg(m_options.maxSize));
-        return;
-    }
-
     QString error;
-    const auto manifest = parseManifest(body, &error);
+    const auto body = readBody(reply, m_options.maxSize, &error);
+    if (!body) {
+        fail(error);
+        return;
+    }
+    const auto manifest = parseManifest(*body, &error);
     if (!manifest) {
         fail(error);
         return;
@@ -114,6 +102,12 @@ void Checker::onReplyFinished(QNetworkReply* reply, const State& state, Trigger 
         result.update ? Result::Outcome::UpdateAvailable : Result::Outcome::UpToDate;
     if (result.update) {
         qCInfo(lcUpdateCheck) << "update available:" << result.update->version;
+        if (m_changelog) {
+            m_found = result;
+            m_changelog->fetch();
+            return;
+        }
+        result.update->releases = releasesSince({}, m_options.currentVersion, *result.update);
     }
     finish(result);
 }

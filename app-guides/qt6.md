@@ -216,6 +216,10 @@ Working code: mirantepages' `FrameColour.*`, `ColourChooser.*`, `AppStyle.cpp`, 
   hidden. Look at that on the bar's `Paint` and act queued, as the button changes the bar's room.
   In a `QTabWidget` it is the corner widget, which gets room only while it is visible: show it first,
   then call `setCornerWidget()`, which lays the tabs out again (High Raven `TabList`).
+- **`QTextDocument::setMarkdown()` leaves a text view's cursor at the end**, so a `QTextBrowser` filled
+  before it shows opens scrolled to its last line *(Qt 6.10.3)*. Set `QTextCursor(document)` after it.
+  For text from the network, add `MarkdownNoHTML`, and override `loadResource()` to return nothing, or
+  an image in it is read from a local file (High Raven `ReleaseNotesView`).
 - **Plain-English status lines** beat terse columns: one line for the version, one coloured line
   for the state ("Update available", "✓ Up to date").
 

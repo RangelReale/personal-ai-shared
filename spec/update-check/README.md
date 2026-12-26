@@ -61,6 +61,32 @@ are numbers, as ASCII text otherwise, a number is lower than text, and a shorter
 when all earlier identifiers are equal. Anything else (`1.2`, `dev`, empty) is invalid: an invalid
 current version or manifest version means no update (logged).
 
+## Changelog (optional)
+
+An app can opt in to telling what changed in every version since the running one, not only in the
+newest. A language has this part once an app needs it: C++ so far. The others leave it out, with its
+vectors.
+
+- **changelog URL**: `https://raw.githubusercontent.com/<owner>/<repo>/HEAD/CHANGELOG.md`, the file on
+  the default branch (a helper builds it). Without one, which is the default, nothing below is
+  fetched. A public repository needs no token, and the address does not count against the limit of
+  GitHub's API.
+- **In a check:** after step 8 found an update, and only then, fetch the changelog as in step 2 (with
+  a limit of 4 MiB), read it, and add to the result the versions greater than the current one and not
+  greater than the manifest's. When the manifest's version is not among them, its `notes` go first, if
+  it has any: GitHub can serve the file of a few minutes ago. A changelog that cannot be fetched or
+  read never fails the check: the manifest's `notes` stand alone.
+- **By itself:** the whole changelog, for a window with the history. A failure comes back to the app,
+  which may show it, as the user asked.
+- **Reading:** the format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A level 2 heading
+  that starts with a version (see "Versions"), with or without brackets and a leading `v`, starts that
+  version. The first `YYYY-MM-DD` after it is the date. The notes are the lines up to the next heading
+  of level 1 or 2, trimmed. Any other section of that level, such as "Unreleased", is left out. So are
+  the link definitions of the versions (`[1.2.0]: https://...`). A heading inside a fenced code block
+  is text. The order is the file's.
+
+The notes are Markdown from the network: an app shows them without raw HTML and loads no images.
+
 ## Vectors
 
 `vectors/*.json`, each an object with a `cases` array; every case has a `name`.
@@ -73,5 +99,9 @@ current version or manifest version means no update (logged).
 - `due.json`: `state`, `now`, `trigger`, `expected` (bool).
 - `evaluate.json`: `current`, `manifest` (object), `state`, `trigger`, `os`, `arch`, and
   `expected`: `null` for no update, or `{version, url, asset_key}` (`asset_key` may be `null`).
+- `changelog.json` (optional part): `markdown`, and `expected`, a list of `{version, date, notes}` (`date`
+  may be `null`).
+- `since.json` (optional part): `changelog` (versions, newest first), `current`, `update` (`version`,
+  `notes`), and `expected`, a list of versions.
 
 Times are ISO 8601 UTC strings; an empty `last_check` is `null`.
