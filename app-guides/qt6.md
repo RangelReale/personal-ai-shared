@@ -290,6 +290,15 @@ Seen with `QHttpServer` in Qt 6.10.3, on Windows and in a Debian container.
 - **Screenshots for the README:** render with the real platform and `Qt::WA_DontShowOnScreen`, then
   `grab()`. The offscreen platform has no real fonts, and the deploy folder has no offscreen plugin.
   Keep the screenshot tool out of `all` and rebuild it explicitly, or it shows stale code.
+- **`Qt::WA_DontShowOnScreen` holds only for what Qt itself shows** *(Qt 6.10, macOS 27)*. Two
+  things still put a window on the screen while the screenshots are drawn:
+  - Native code of your own, such as `makeKeyAndOrderFront:` in a "bring to front" function. Return
+    from it early when the widget has the attribute.
+  - A native dialog: a `QMessageBox` opens as an `NSAlert`. Set `Qt::AA_DontUseNativeDialogs` before
+    the `QApplication` of the screenshot tool.
+
+  To check, list the windows of the tool's process with `CGWindowListCopyWindowInfo` and
+  `kCGWindowListOptionOnScreenOnly`, every few milliseconds while it draws. There must be none.
 - **Platform code you cannot build locally** (macOS `.mm` on a Windows machine) is first compiled
   by the release; read it once more before tagging, for MSVC-only habits such as `append({...})`
   that another compiler finds ambiguous.
