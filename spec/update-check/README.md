@@ -40,6 +40,8 @@ Every language implements the steps below and runs the vectors in `vectors/`.
    `notes` (Markdown; may be empty), `published` (ISO 8601 UTC) and `tag` are optional for the
    client. An entry of `assets` is dropped (not the whole manifest) when its `url` is not an
    absolute `http`/`https` URL; `name`, `size` and `sha256` are copied when present.
+   So is `package`, the Android package name of an `.apk` (`com.example.app`), in the languages whose
+   apps need it: Kotlin so far. The others ignore it.
 4. After a manifest has been read, set `last_check` to now. A failed fetch or read leaves the
    state as it was, so an offline app tries again at its next start.
 5. **Newer?** No update unless the manifest's version is greater than the current version.
@@ -48,7 +50,7 @@ Every language implements the steps below and runs the vectors in `vectors/`.
 7. **Asset**: look up, in order, `<os>-<arch>`, then `macos-universal` (on macOS only), then
    `<os>`. None found: there is no asset, and the app links the release `url`.
 8. Result: *update available* with `version`, `notes`, `published`, `url` and the asset (key,
-   name, url, size, sha256) if any; otherwise *up to date*, *not due* or *failed*. An app treats
+   name, url, size, sha256, and `package` where it is read) if any; otherwise *up to date*, *not due* or *failed*. An app treats
    everything but *update available* as "no update". Failures are logged, never shown.
 
 ## Versions
@@ -93,7 +95,8 @@ The notes are Markdown from the network: an app shows them without raw HTML and 
 
 - `compare.json`: `a`, `b`, `expected` (`-1`, `0`, `1`, or `null` when either is invalid).
 - `manifest.json`: `raw` (the manifest text), `valid` (bool), and for valid ones `version`,
-  `url`, `notes` and `asset_keys` (sorted keys of the assets kept).
+  `url`, `notes` and `asset_keys` (sorted keys of the assets kept). A case about
+  `package` also has `asset_packages`: the package names by asset key, without the assets that have none.
 - `asset.json`: `assets` (an `assets` object as in the manifest), `os`, `arch`, `expected` (the
   key chosen, or `null`).
 - `due.json`: `state`, `now`, `trigger`, `expected` (bool).

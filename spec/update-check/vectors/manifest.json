@@ -36,6 +36,16 @@
       "notes": "",
       "asset_keys": ["linux"]
     },
+    {
+      "name": "android package name",
+      "raw": "{\"schema\":1,\"version\":\"1.0.0\",\"url\":\"https://example.com/r\",\"assets\":{\"android\":{\"name\":\"app.apk\",\"url\":\"https://example.com/app.apk\",\"package\":\"com.example.app\"},\"quest\":{\"url\":\"https://example.com/quest.apk\",\"package\":7},\"linux\":{\"url\":\"https://example.com/a\"}}}",
+      "valid": true,
+      "version": "1.0.0",
+      "url": "https://example.com/r",
+      "notes": "",
+      "asset_keys": ["android", "linux", "quest"],
+      "asset_packages": { "android": "com.example.app" }
+    },
     { "name": "not json", "raw": "<html>Not Found</html>", "valid": false },
     { "name": "empty", "raw": "", "valid": false },
     { "name": "array", "raw": "[1,2,3]", "valid": false },
