@@ -30,8 +30,8 @@ Check every language a change touches. Load the `personal-rules` skill for that 
 - `dart/<module>/` (each package on its own; the Flutter SDK's `dart` works): `dart pub get`,
   `dart format --set-exit-if-changed lib test`, `dart analyze`, `dart test`.
 - `swift/`: `swift build` and `swift test` at the root, where `Package.swift` is (macOS).
-- `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug` (JDK 21). With no modules yet,
-  `./gradlew help` checks the build.
+- `android/`: `./gradlew testDebugUnitTest lintDebug assembleDebug` (JDK 21, and `ANDROID_HOME`
+  naming the Android SDK).
 
 ## Rules
 

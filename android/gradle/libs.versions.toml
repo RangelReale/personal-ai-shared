@@ -1,9 +1,11 @@
 [versions]
 agp = "9.4.1"
 junit = "4.13.2"
+androidJson = "0.0.20131108.vaadin1"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+android-json = { group = "com.vaadin.external.google", name = "android-json", version.ref = "androidJson" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
