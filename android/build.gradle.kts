@@ -8,7 +8,8 @@ val libVersion = ((findProperty("libVersion") as String?) ?: System.getenv("VERS
     .removePrefix("v")
 
 subprojects {
-    // JitPack serves each module as com.github.RangelReale.personal-ai-shared:<module>:<tag>.
+    // JitPack serves each module as com.github.RangelReale.personal-ai-shared:<module>:<tag>;
+    // while there is only one, as com.github.RangelReale:personal-ai-shared:<tag>.
     group = "com.github.RangelReale.personal-ai-shared"
     version = libVersion
 }
