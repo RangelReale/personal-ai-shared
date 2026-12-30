@@ -130,7 +130,13 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
   window was behind the others. Remember the key window before you ask, and show it in front again after
   the answer *(macOS 27.3; AI Account Switch `ControlSetting`)*.
 - **Give the window `.moveToActiveSpace`,** so that it opens on the current Space, and test with windows
-  on several Spaces.
+  on several Spaces. In an app without a Dock icon, such as for a settings window, it can stay. In an
+  app with one, set it before showing the window or activating the app, and take it away about 2 s later:
+  left on the window, it makes a Dock click and Cmd+Tab move the window too, instead of going to its
+  Space as in other apps. Not right after the call, as the app becomes active only later.
+- **A click on a notification** activates the app before the app hears of it. Set `.moveToActiveSpace`
+  first of all in the handler: it worked up to about 60 ms after the activation, and later macOS had
+  already switched to the window's Space *(macOS 27.3; seen with an AppKit test app)*.
 - **A colour in a layer doesn't follow dark mode.** A `CGColor` is fixed when it is made. Use an `NSView`
   with `wantsUpdateLayer`, and set the colour in `updateLayer()`.
 
