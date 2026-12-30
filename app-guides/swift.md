@@ -3,8 +3,9 @@
 Lessons from [AI Account Switch](https://github.com/rrgmc/ai-account-switch) (a macOS menu bar app),
 [High Raven](https://github.com/rrgmc/highraven)'s `mobile/ios`,
 [PeopleFace](https://github.com/rrgmc/peopleface)'s `ios/`,
-[CK Karaoke](https://github.com/rrgmc/ck-karaoke)'s `ports/ios` and
-[TickTapDrum](https://github.com/rrgmc/ticktapdrum)'s `ports/ios`. The `personal-rules` plugin has no
+[CK Karaoke](https://github.com/rrgmc/ck-karaoke)'s `ports/ios`,
+[TickTapDrum](https://github.com/rrgmc/ticktapdrum)'s `ports/ios`, and
+[ClassApp Triage](https://github.com/rrgmc/classapptriage)'s `apple/`. The `personal-rules` plugin has no
 Swift skill, so the project setup is here too. The system version in brackets is where a lesson was
 seen: recheck it on a newer one.
 
@@ -44,6 +45,15 @@ seen: recheck it on a newer one.
   dark. Lay out an `NSHostingView` in a window that is not shown, and use `cacheDisplay(in:to:)`. It
   needs no permission to record the screen (AI Account Switch `WindowRenderer`). Pictures of single
   views miss faults of the real window, such as a wrong size, so draw the windows too.
+- **Keep the windows of tests and test runs out of sight.** Prefer this for every Mac app: windows that
+  appear and disappear interrupt the person who works on the Mac. In debug builds, use the activation
+  policy `.accessory`, and give each window a level below `CGWindowLevelForKey(.desktopWindow)` and a place
+  outside the screens before it is shown. The place alone isn't enough: AppKit slides a window back to the
+  screen when it opens a sheet. SwiftUI shows its windows by itself, so exchange the methods of `NSWindow`
+  that show one *(macOS 27.3; ClassApp Triage `QuietWindows`)*.
+- **ScreenCaptureKit takes no picture of a window outside the screens** (error -3811). Move it to the screen
+  for the picture, still below the desktop level. An app needs no permission for pictures of its own
+  windows, and they show the real glass and toolbar *(macOS 27.3; ClassApp Triage `PictureMode`)*.
 - **A layout fault that needs clicks can be reproduced without a person:** in a throwaway copy, post
   mouse events to the app's own window with `NSApp.postEvent`, and after each one write the frames and a
   picture. Tab does nothing in a window that isn't active; call `window.selectNextKeyView(nil)`.
