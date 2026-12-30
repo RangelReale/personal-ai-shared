@@ -10,7 +10,7 @@ dependencyResolutionManagement {
 }
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.RangelReale.personal-ai-shared:update-check:v0.6.0")
+    implementation("com.github.RangelReale:personal-ai-shared:v0.6.0")
 }
 ```
 

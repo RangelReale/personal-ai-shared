@@ -74,7 +74,9 @@ FetchContent_MakeAvailable(personal_ai_shared)
 target_link_libraries(myapp PRIVATE shared::update_check)
 ```
 
-**Android (Gradle)**: through [JitPack](https://jitpack.io), one artifact per module.
+**Android (Gradle)**: through [JitPack](https://jitpack.io). While `update-check` is the only Android
+module, JitPack leaves its name out, as below. With a second module, each becomes
+`com.github.RangelReale.personal-ai-shared:<module>:<tag>`.
 
 ```kotlin
 // settings.gradle.kts
@@ -83,7 +85,7 @@ dependencyResolutionManagement {
 }
 // app/build.gradle.kts
 dependencies {
-    implementation("com.github.RangelReale.personal-ai-shared:update-check:v0.6.0")
+    implementation("com.github.RangelReale:personal-ai-shared:v0.6.0")
 }
 ```
 
