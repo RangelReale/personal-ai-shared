@@ -1,2 +1,0 @@
-- update-check: Android library `:update-check` (`android/update-check`, Kotlin, Android 8 or later), the same contract as the other modules, with no dependencies beyond the Kotlin standard library. It also reads the optional `package` of a download, the Android package name.
-- update-check: the spec names the optional `package` field of an entry of `assets`.
