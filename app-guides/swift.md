@@ -78,6 +78,28 @@ seen: recheck it on a newer one.
   `NSStatusBarButton`, and not on other buttons. A menu that stays in `statusItem.menu` takes over the
   left click too, so remove it after showing it.
 
+## macOS: an app with a window that can also stay in the menu bar
+
+Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
+
+- **Closing the window is enough.** Observe `willCloseNotification`, and in the next turn of the main loop
+  leave the Dock with `setActivationPolicy(.accessory)` if no window is left. During the notification
+  the window is still there. Leave the Dock only after a window closed: a check at the start runs before
+  SwiftUI has opened the first window, and the app then opens without the focus.
+- **Go back to `.regular` before a window is shown,** then call `NSApp.activate()`. An accessory app has no
+  menu bar.
+- **`canBecomeMain` is false for a minimized window,** so a search for the app's windows with it misses
+  them. Ask for `isMiniaturized` too.
+- **To hide a window that is minimized, close it in `didMiniaturizeNotification`,** unless it has an
+  `attachedSheet`: a question must stay reachable.
+- **SwiftUI opens no window when an accessory app is opened again** from the Finder. Implement
+  `applicationShouldHandleReopen` in the delegate. Outside a view, the menu items of SwiftUI (`Cmd+0`,
+  `Cmd+,`) can open the window and the settings: `NSMenu.performActionForItem(at:)`.
+- **An app that the user keeps in the Dock should stay `.regular`,** or its icon loses the dot of a running
+  app. macOS has no call for it: read `persistent-apps` in the preferences of `com.apple.dock` (Mirante
+  Pages `DockPins`).
+- **Don't give the icon a tooltip.** To show one, macOS brings back an app that was hidden with Cmd+H.
+
 ## macOS: windows and activation
 
 - **macOS can refuse to activate an app at its start.** Its window then opens behind the others, also
@@ -135,7 +157,16 @@ seen: recheck it on a newer one.
   finished. Run such calls on a dispatch queue of your own, and continue with
   `withCheckedContinuation`.
 - **A login item is `SMAppService.mainApp`.** Its status can be `.requiresApproval`: say so, and offer
-  `SMAppService.openSystemSettingsLoginItems()`.
+  `SMAppService.openSystemSettingsLoginItems()`. `register()` can throw then although the item is kept, so
+  trust the status and not the error. Read it again when the app becomes active: the user can change it in
+  System Settings. A test copy with a data folder of its own must not offer it, because macOS starts the app
+  without arguments.
+- **Whether macOS started the app at login** is in the launch event, which is there only during
+  `applicationDidFinishLaunching`: `NSAppleEventManager.shared().currentAppleEvent`, whose `keyAEPropData` is
+  `keyAELaunchedAsLogInItem`. To start without a window, give the SwiftUI scene
+  `.defaultLaunchBehavior(.suppressed)` and open the window yourself at any other start.
+- **Try a login start without signing out:** start the app with `NSWorkspace.openApplication`, and put an
+  `oapp` event with that property into `OpenConfiguration.appleEvent` *(macOS 27.3)*.
 
 ## iOS
 
