@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- update-check: Android library `:update-check` (`android/update-check`, Kotlin, Android 8 or later), the same contract as the other modules, with no dependencies beyond the Kotlin standard library. It also reads the optional `package` of a download, the Android package name.
+- update-check: the spec names the optional `package` field of an entry of `assets`.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
