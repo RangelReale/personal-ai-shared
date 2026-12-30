@@ -145,8 +145,14 @@ The default Qt window looks like Windows on a Mac. To make it look native:
 - **Modal dialogs** run with `exec()` sit at the modal panel level, above every other app
   *(Qt 6.8 to 6.10)*. Keep them at the normal level, attached to their owner as a child window.
   Never call `winId()` on a widget without a handle: it breaks native file dialogs.
-- **Space:** give the window `NSWindowCollectionBehaviorMoveToActiveSpace`, so showing it from the
-  tray brings it to the current Space.
+- **Space:** to bring the window to the current Space from the tray, the hotkey or a notification, set
+  `NSWindowCollectionBehaviorMoveToActiveSpace` before showing it or activating the app, and take it
+  away about 2 s later. Left on the window, the flag makes a Dock click and Cmd+Tab move the window
+  too, instead of going to its Space as in other apps, and users lose track of where it is. Not
+  right after the call: the app becomes active only later (High Raven `followToCurrentSpace()`).
+- **A click on a notification** activates the app before the app hears of it. Set that flag first of
+  all in the handler: it worked up to about 60 ms after the activation, and later macOS had already
+  switched to the window's Space *(macOS 27.3)*.
 
 ## A window colour (only when the user asks)
 
