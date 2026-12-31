@@ -4,8 +4,9 @@ Lessons from [AI Account Switch](https://github.com/rrgmc/ai-account-switch) (a 
 [High Raven](https://github.com/rrgmc/highraven)'s `mobile/ios`,
 [PeopleFace](https://github.com/rrgmc/peopleface)'s `ios/`,
 [CK Karaoke](https://github.com/rrgmc/ck-karaoke)'s `ports/ios`,
-[TickTapDrum](https://github.com/rrgmc/ticktapdrum)'s `ports/ios`, and
-[ClassApp Triage](https://github.com/rrgmc/classapptriage)'s `apple/`. The `personal-rules` plugin has no
+[TickTapDrum](https://github.com/rrgmc/ticktapdrum)'s `ports/ios`,
+[ClassApp Triage](https://github.com/rrgmc/classapptriage)'s `apple/`, and
+[KaraokeMachine](https://github.com/rrgmc/karaokemachine)'s `ports/remote-native/apple`. The `personal-rules` plugin has no
 Swift skill, so the project setup is here too. The system version in brackets is where a lesson was
 seen: recheck it on a newer one.
 
@@ -209,8 +210,8 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
   left.
 - **`NavigationSplitView` lays the list over the details in a window that is too narrow.** The details
   need about 447 points. Use the phone's layout below the sum of both *(iPadOS 27)*.
-- **A `List` doesn't say which row is at its top.** To keep the place in a list, use a `ScrollView`
-  (High Raven `KeptScroll`).
+- **A `List` doesn't say which row is at its top.** To keep the place in a short list, use a `ScrollView`
+  (High Raven `KeptScroll`). For a long one, read [Long lists](#long-lists) first.
 - **SwiftUI's gestures don't say how many fingers are down.** Use one UIKit gesture recogniser for a
   canvas with drag and pinch (PeopleFace's crop screen).
 - **A share sheet needs an anchor on the iPad.** Without `sourceView`, `UIActivityViewController` raises
@@ -219,11 +220,59 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
 - **An app without scenes doesn't start when built with the iOS 27 SDK.** Declare one in the `Info.plist`.
 - **A preview that uses sample data stands in `#if DEBUG`,** or the release build doesn't compile.
 
+## Long lists
+
+Measured with three fast swipes through a list that gets 50 more rows at a time, in a Release build on an
+old iPad *(iPadOS 17, built with Xcode 27; KaraokeMachine)*. A hitch is a frame that came too late. Light
+rows have no menu, popover, hover effect or tap gesture of their own; their buttons are the same.
+
+| The list | Frames per second | Hitches per second of scrolling |
+|---|---|---|
+| `LazyVStack` with `scrollPosition(id:)` in an `@Observable` model | 10 | 647 ms |
+| the same, with the place in an object that nothing observes | 47 | 135 ms |
+| the same, without `scrollPosition(id:)` | 52 | 52 ms |
+| the first one, with light rows | 20 | 605 ms |
+| `List` with the full rows | 56 | 54 ms |
+| `List` with light rows | 55 | 0 ms |
+
+- **Use a `List` for a list that can get long.** Apple's own list reuses its rows, and was nearly smooth
+  here even with rows that were too heavy for the `LazyVStack`.
+- **Never bind `scrollPosition(id:)` to something that a view observes.** It changes with every row that
+  passes the top, and each change updates the whole screen. The first row of the table is that fault. A
+  profile hides it: the setter itself took 6% of the time, and SwiftUI's own code nearly all the rest.
+- **Give the list one popover or sheet, and not one to each row.** The same holds for `Menu` and
+  `contextMenu`: each row pays for them while it scrolls in, although nobody opens them.
+- **Measure on the oldest device, in a Release build.** The tests in the simulator were green, and nobody saw
+  the fault there: it runs on the Mac's processor.
+- **Compare versions in one build:** choose the version by an environment variable that the UI test sets with
+  `launchEnvironment`, and measure each with `XCTOSSignpostMetric.scrollingAndDecelerationMetric`. It
+  reports the frame rate and the hitches.
+- **Scroll to a kept row only after rows are on the screen.** A `LazyVStack` that has drawn none guesses how
+  high they are, and stopped up to 40 rows away while the binding named the right row *(iOS 27)*. Don't hide
+  the list without a time limit until then: with the largest text, what stands above the rows can fill the
+  screen, and no row ever appears.
+- **Use one `ForEach` for all kinds of rows in a `LazyVStack`.** It takes two rows with the same id for one
+  row, also from two loops, and goes on drawing the first.
+
+## UI tests on a device
+
+- **"Lost connection to testmanagerd" at the start of a test** can be Xcode's screen recording, which
+  iPadOS 17 can't do for Xcode 27. The crash report of `testmanagerd` on the device names
+  `ScreenRecordingProvider`. Set `preferredScreenCaptureFormat: screenshots` in the scheme's `test:` block
+  (XcodeGen).
+- **Let a test hold a row until it lifts before it drags.** The first drag after the device's start took up to
+  1.2 s to begin, and the test's finger was up again by then *(iOS 27 simulator)*.
+- **Read a profile without Instruments:** `xcrun xctrace record --template 'Time Profiler' --device <id>
+  --attach <process>`, then `xctrace export --xpath` with the table `time-profile`. A UI test's own reading of
+  the screen is part of it, here 17%.
+
 ## Go or Rust inside a Swift app
 
 - **Build one library for devices and one for the simulator,** and join them with
   `xcodebuild -create-xcframework`. Both are arm64. In Go, only clang's `-target` tells them apart; Rust
   has a target for each. A Mac app needs no xcframework, but XcodeGen then needs `LIBRARY_SEARCH_PATHS`.
+- **Put UniFFI's Swift code in a target of its own in the Swift 5 mode.** The code that it generates for
+  async functions does not conform to Swift 6. The app itself can stay in Swift 6.
 - **Copy a string from Swift as soon as the call begins.** `withCString` frees it when the call returns.
   A Go closure that reads it later gets freed memory, which the simulator can hide.
 - **Name the libraries that Go links by itself** in the project: `CoreFoundation`, `Security` and
