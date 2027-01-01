@@ -86,7 +86,8 @@ Seen with Compose BOM 2026.09.00 (Material 3 1.5.0) on Android 17.
   scrolls after it. Call `requestScrollToItem` with the present position before the change.
 - **In a long list, nothing outside the rows may read a value that changes with every row that goes by.** Read the
   scroll state in a `snapshotFlow`, not in the composition. The same mistake made a list slow in SwiftUI (see
-  *Long lists* in [`swift.md`](swift.md)); on Android it was avoided, and not measured.
+  *Long lists* in [`swift.md`](swift.md)); on Android it was avoided, and a long
+  list scrolled well on a phone *(Android 17)*. Nobody measured the frame rate.
 
 ## Builds for a person's phone
 
