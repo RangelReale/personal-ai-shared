@@ -211,7 +211,7 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
 - **`NavigationSplitView` lays the list over the details in a window that is too narrow.** The details
   need about 447 points. Use the phone's layout below the sum of both *(iPadOS 27)*.
 - **A `List` doesn't say which row is at its top.** To keep the place in a short list, use a `ScrollView`
-  (High Raven `KeptScroll`). For a long one, read [Long lists](#long-lists) first.
+  (High Raven `KeptScroll`). In a long one, read the system's view behind the `List`: [Long lists](#long-lists).
 - **SwiftUI's gestures don't say how many fingers are down.** Use one UIKit gesture recogniser for a
   canvas with drag and pinch (PeopleFace's crop screen).
 - **A share sheet needs an anchor on the iPad.** Without `sourceView`, `UIActivityViewController` raises
@@ -247,6 +247,15 @@ rows have no menu, popover, hover effect or tap gesture of their own; their butt
 - **Compare versions in one build:** choose the version by an environment variable that the UI test sets with
   `launchEnvironment`, and measure each with `XCTOSSignpostMetric.scrollingAndDecelerationMetric`. It
   reports the frame rate and the hitches.
+- **Keep the place in a `List` by reading the system's own view:** a `UICollectionView` on iOS, an `NSTableView`
+  on macOS. An invisible view in the first row finds it among its superviews. Ask it for the top row only
+  about 400 ms after the last move, and let no view observe the answer (KaraokeMachine `ListScroll.swift`).
+- **Repeat the jump to a row until it is there.** The height of a row is a guess until it is drawn. Call
+  `scrollToItem` and `layoutIfNeeded` until the row's distance to the top is 0. Compare that distance and
+  never `contentOffset`, which changes when rows above are measured.
+- **Read the words of the rows once for the whole list** when they come from Rust or Go, and not in each row.
+- **Handle the arrow keys yourself with `List(selection:)` on macOS.** The system's list can leave the selected
+  row half under the edge.
 - **Scroll to a kept row only after rows are on the screen.** A `LazyVStack` that has drawn none guesses how
   high they are, and stopped up to 40 rows away while the binding named the right row *(iOS 27)*. Don't hide
   the list without a time limit until then: with the largest text, what stands above the rows can fill the
@@ -262,6 +271,12 @@ rows have no menu, popover, hover effect or tap gesture of their own; their butt
   (XcodeGen).
 - **Let a test hold a row until it lifts before it drags.** The first drag after the device's start took up to
   1.2 s to begin, and the test's finger was up again by then *(iOS 27 simulator)*.
+- **A `Toggle`, or a button with the trait `.isToggle`, is a switch for XCUITest** and not a button. Its state is
+  in `value` ("0" or "1"); `isSelected` stays false.
+- **Wait for the scene and the list, and not for a fixed time,** in tests that open a window.
+- **Run the accessibility audit on an iPad too.** It found a popover there that was cut off, which the iPhone
+  doesn't show. A popover picks its side by its first height, so give content that loads later a height from
+  the start *(iOS 27 simulator)*.
 - **Read a profile without Instruments:** `xcrun xctrace record --template 'Time Profiler' --device <id>
   --attach <process>`, then `xctrace export --xpath` with the table `time-profile`. A UI test's own reading of
   the screen is part of it, here 17%.
