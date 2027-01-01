@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). One version covers every module and language; each
 line starts with the module it is about (`update-check: ...`), or `repo:` for the whole repository.
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- repo: `app-guides/android.md` names one set of versions for Android apps (Gradle, Android Gradle Plugin, Kotlin, Compose, SDK and NDK). New apps start with it, and existing ones move when asked.
+- repo: `app-guides/android.md` has lessons about Compose screens, builds for a person's phone and UI tests.
+- update-check: Go module `go/updatecheck`, the same contract as the other modules, with no dependencies beyond the standard library.
+- repo: `app-guides/swift.md` says how to keep the place in a long `List`, and what UI tests and the accessibility audit need on an iPad.
+- repo: `app-guides/swift.md` says why each element of a `ForEach` in a long `List` must be exactly one view.
+- repo: `app-guides/swift.md` says how to keep long SwiftUI lists smooth, with measurements, and how to run and measure UI tests on an older device.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

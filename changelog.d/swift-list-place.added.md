@@ -1,1 +1,0 @@
-- repo: `app-guides/swift.md` says how to keep the place in a long `List`, and what UI tests and the accessibility audit need on an iPad.

@@ -1,1 +1,0 @@
-- repo: `app-guides/swift.md` says how to keep long SwiftUI lists smooth, with measurements, and how to run and measure UI tests on an older device.
