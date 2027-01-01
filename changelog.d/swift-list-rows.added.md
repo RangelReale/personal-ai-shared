@@ -1,0 +1,1 @@
+- repo: `app-guides/swift.md` says why each element of a `ForEach` in a long `List` must be exactly one view.
