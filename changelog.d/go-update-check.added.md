@@ -1,1 +1,0 @@
-- update-check: Go module `go/updatecheck`, the same contract as the other modules, with no dependencies beyond the standard library.

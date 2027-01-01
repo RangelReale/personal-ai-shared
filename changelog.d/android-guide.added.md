@@ -1,1 +1,0 @@
-- repo: `app-guides/android.md` names one set of versions for Android apps (Gradle, Android Gradle Plugin, Kotlin, Compose, SDK and NDK). New apps start with it, and existing ones move when asked.

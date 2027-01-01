@@ -1,1 +1,0 @@
-- repo: `app-guides/android.md` has lessons about Compose screens, builds for a person's phone and UI tests.
