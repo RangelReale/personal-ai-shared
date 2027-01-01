@@ -237,6 +237,9 @@ rows have no menu, popover, hover effect or tap gesture of their own; their butt
 
 - **Use a `List` for a list that can get long.** Apple's own list reuses its rows, and was nearly smooth
   here even with rows that were too heavy for the `LazyVStack`.
+- **Make each element of a `ForEach` in a `List` exactly one view,** such as a `VStack` around it. With a bare `if`
+  or `switch`, the list builds every loaded row to count them, again with each page. The hitches then grew
+  from 24 to 237 ms per second within seven rounds of swipes, and stayed below 92 ms with the stack.
 - **Never bind `scrollPosition(id:)` to something that a view observes.** It changes with every row that
   passes the top, and each change updates the whole screen. The first row of the table is that fault. A
   profile hides it: the setter itself took 6% of the time, and SwiftUI's own code nearly all the rest.
@@ -244,6 +247,8 @@ rows have no menu, popover, hover effect or tap gesture of their own; their butt
   `contextMenu`: each row pays for them while it scrolls in, although nobody opens them.
 - **Measure on the oldest device, in a Release build.** The tests in the simulator were green, and nobody saw
   the fault there: it runs on the Mac's processor.
+- **Measure far down the list too,** with seven rounds or more. Three rounds didn't show a fault that grows with
+  the number of loaded rows.
 - **Compare versions in one build:** choose the version by an environment variable that the UI test sets with
   `launchEnvironment`, and measure each with `XCTOSSignpostMetric.scrollingAndDecelerationMetric`. It
   reports the frame rate and the hitches.
@@ -252,7 +257,8 @@ rows have no menu, popover, hover effect or tap gesture of their own; their butt
   about 400 ms after the last move, and let no view observe the answer (KaraokeMachine `ListScroll.swift`).
 - **Repeat the jump to a row until it is there.** The height of a row is a guess until it is drawn. Call
   `scrollToItem` and `layoutIfNeeded` until the row's distance to the top is 0. Compare that distance and
-  never `contentOffset`, which changes when rows above are measured.
+  never `contentOffset`, which changes when rows above are measured. Look again for half a second
+  after that: the next page can still correct the heights above the row.
 - **Read the words of the rows once for the whole list** when they come from Rust or Go, and not in each row.
 - **Handle the arrow keys yourself with `List(selection:)` on macOS.** The system's list can leave the selected
   row half under the edge.
