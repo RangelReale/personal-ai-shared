@@ -10,7 +10,7 @@ app that uses one module builds and downloads nothing for the others.
 
 | Module | What it does | Languages |
 |---|---|---|
-| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)), Dart/Flutter ([usage](dart/update-check/README.md)), Swift ([usage](swift/update-check/README.md)), Android/Kotlin ([usage](android/update-check/README.md)) |
+| [`update-check`](spec/update-check/README.md) | notify-only client for the `update.json` manifest that [personal-ai-rules](https://github.com/RangelReale/personal-ai-rules) releases attach | C++/Qt ([usage](cpp/update-check/README.md)), Rust ([usage](rust/update-check/README.md)), Go ([usage](go/updatecheck/README.md)), Dart/Flutter ([usage](dart/update-check/README.md)), Swift ([usage](swift/update-check/README.md)), Android/Kotlin ([usage](android/update-check/README.md)) |
 
 ## App guides
 
@@ -56,7 +56,7 @@ update-check = { git = "https://github.com/RangelReale/personal-ai-shared", tag 
 plain version.
 
 ```sh
-go get github.com/RangelReale/personal-ai-shared/go/updatecheck@v0.1.0
+go get github.com/RangelReale/personal-ai-shared/go/updatecheck@v0.7.0
 ```
 
 **C++ (CMake)**: fetch the `cpp/` folder, turn on the modules you link, and link them. Fetched
