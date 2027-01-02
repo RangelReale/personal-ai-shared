@@ -215,6 +215,11 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
 - **The system remembers the hidden columns of a split view** in `UserDefaults`, under
   `com.apple.UIKit.UISplitViewController.Root`. Remove that key before a test that opens a window, or the
   sidebar stays hidden because of another test *(iPadOS 27)*.
+- **Closing what a split view has open can fail in a narrow window:** the list doesn't come back when the model
+  sets `preferredCompactColumn`, such as after a deletion *(iPadOS 17)*. Use a `NavigationStack` there (ClassApp
+  Triage `TwoColumns`). Set `columnVisibility` too, or the list can start hidden.
+- **Run the unit tests on the old device too** (`-destination 'platform=iOS,id=<device>'`). They need no login, and
+  they found both problems above, which newer simulators don't have. Keep the device unlocked.
 - **What the simulator can't show:** the camera, the question for the local network, energy use, and
   Vision's face detection, which always fails there *(iOS 27)*. It gives the Keychain and App Groups
   only to a signed app; signing without a certificate (`CODE_SIGN_IDENTITY=-`) is enough.
