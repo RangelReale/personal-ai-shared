@@ -190,8 +190,31 @@ Seen with a SwiftUI app with a `Window` scene, on macOS 27.3.
 
 ## iOS
 
+- **Set the minimum to iOS 17 and build for iPhone and iPad from the first commit**
+  (`IPHONEOS_DEPLOYMENT_TARGET = 17.0`, `TARGETED_DEVICE_FAMILY = 1,2`, and `.iOS(.v17)` in the package).
+  Xcode's template takes the newest system, and older iPads stay on iPadOS 17. ClassApp Triage started with
+  iOS 26 and could not be installed on the device that it was to be tried on.
 - **An old device decides the oldest system.** Use `if #available` for what came later, and try the app
   on that device: a simulator with a newer iOS doesn't show its differences.
+- **What iOS 17 lacks, and what to use there** (ClassApp Triage `OlderSystems.swift`, `observedValues`):
+
+  | From | Newer | On iOS 17 |
+  |---|---|---|
+  | iOS 26 | `Observations` | A small `AsyncStream` over `withObservationTracking` |
+  | iOS 26 | `glassEffect`, `.buttonStyle(.glass)` | `.background(.regularMaterial, in:)` |
+  | iOS 26 | `navigationSubtitle` | Two lines in a `ToolbarItem(placement: .principal)` |
+  | iOS 26 | `Button(role: .close)` and `.confirm`, `Button(role:action:)` without a title | A button with a title |
+  | iOS 26 | `LabeledContent` with a `LocalizedStringResource` | `LabeledContent { } label: { }` |
+  | iOS 18 | `Tab` in a `TabView` | `tabItem` and `tag` |
+  | iOS 18 | `Mutex` | `OSAllocatedUnfairLock` |
+
+- **An SF Symbol that the system lacks shows nothing,** and the compiler doesn't say so. iOS 18 renamed
+  `doc` to `document`, for example; the old names still work. `name_availability.plist` in
+  `/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources` has the first system of each symbol, so a
+  script can check all names in the code.
+- **The system remembers the hidden columns of a split view** in `UserDefaults`, under
+  `com.apple.UIKit.UISplitViewController.Root`. Remove that key before a test that opens a window, or the
+  sidebar stays hidden because of another test *(iPadOS 27)*.
 - **What the simulator can't show:** the camera, the question for the local network, energy use, and
   Vision's face detection, which always fails there *(iOS 27)*. It gives the Keychain and App Groups
   only to a signed app; signing without a certificate (`CODE_SIGN_IDENTITY=-`) is enough.

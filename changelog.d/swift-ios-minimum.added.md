@@ -1,0 +1,1 @@
+- repo: `app-guides/swift.md` sets iOS 17 as the minimum, with what to use there instead of newer functions.
